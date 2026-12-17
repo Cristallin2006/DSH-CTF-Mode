@@ -1,4 +1,4 @@
-import {referencePolicy,readMaterial,referencePath} from './reference-policy.mjs?revision=0.8.0';
+import {referencePolicy,readMaterial,referencePath} from './reference-policy.mjs?revision=0.9.0';
 import {createHash} from 'node:crypto';
 
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -21,7 +21,7 @@ export function skillPlan(value){
 }
 
 const messageText=message=>(message?.content??[]).filter(block=>block.type==='text').map(block=>block.text).join('\n');
-const runtime=message=>message?.source?.kind==='plugin'&&message.source.plugin===owner&&messageText(message).startsWith('Current runtime context');
+const runtime=message=>message?.source?.kind==='runtime-context'||message?.source?.kind==='plugin'&&message.source.plugin===owner&&messageText(message).startsWith('Current runtime context');
 export class Materials {
   constructor(engine,render){this.e=engine;this.render=render;this.prepared=new Map();}
   save(r,w,receipt){

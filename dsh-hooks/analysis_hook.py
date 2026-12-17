@@ -5,7 +5,8 @@ from pathlib import Path
 import runpy
 import sys
 _root = Path(os.environ.get('DSH_HOME', str(Path.home() / '.dsh')))
-_target = _root / 'runtime/analysis-v1/hook.py'
+_local = Path(__file__).resolve().parent.parent / 'runtime/analysis-v1/hook.py'
+_target = _local if _local.is_file() else _root / 'runtime/analysis-v1/hook.py'
 if not _target.is_file():
     raise RuntimeError('migration implementation missing: ' + str(_target))
 sys.path.insert(0, str(_target.parent))

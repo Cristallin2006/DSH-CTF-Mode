@@ -21,7 +21,7 @@ const add=(key,extra={})=>call('add',{key,question:'Review synthetic fixture',su
 try{
  await call('enable');const first=await add('original',{objective_ref:'objective:one'});let r=e.store.run('task');
  let w=e.store.work('task',first.id);w.state='returned';w.mode='continuable';w.child='stable-child';w.result='PRIOR_CONTEXT';w.result_revision=1;e.store.saveWork(w);
- const child={session:{header:{id:w.child,parentSession:'main',origin:'subagent'}},cancel(){}};children.set(w.child,child);
+ const child={session:{header:{id:w.child,parentSession:'main',origin:'subagent'}},inbox:{clear(){}},cancel(){e.childEnded({id:w.child});}};children.set(w.child,child);
  const duplicate=await add('different-key',{objective_ref:'objective:one',question:'A further refinement; do not replace the original assignment'});assert.equal(duplicate.id,w.id);assert.equal(duplicate.route.action,'followup');assert(duplicate.deduplicated);assert.equal(e.store.work('task',w.id).question,'Review synthetic fixture');
  assert.equal((await call('route',{objective_ref:'objective:one'})).child,'stable-child');
  await call('followup',{work:w.id,message:'Continue with newly supplied evidence'});assert.equal(e.store.work('task',w.id).child,'stable-child');assert.equal(created,0);await call('cancel',{work:w.id,reason:'Synthetic cleanup'});

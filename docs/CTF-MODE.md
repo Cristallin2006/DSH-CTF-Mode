@@ -2,7 +2,12 @@
 
 可按会话选择原生 Agent 预设，也兼容旧的独立 profile 方式。宿主在主会话模型调用前交付 ctf-mode 与 analysis-session 完整正文，并核对本会话实际成功的启动/最近钩子回执。
 
-## Web 原生卡片（main，DSH 0.1.5-rc.3 验收）
+## Web 原生卡片（DSH 0.3.0 插件包，推荐）
+
+在 DSH 0.3.0 中，CTF 预设、宿主技能提供者、分析记忆、编排和 Web 控件由 `@cristallin2006/dsh-ctf-mode` 插件包一起安装。请在 **插件 → 添加插件** 中填入 `github:Cristallin2006/DSH-CTF-Mode#v0.8.0`，安装后点击 **立即启用**；不需要运行下面的 `tools/setup.py`。新会话在预设菜单选择 **CTF 模式**。升级前请移除旧版手工 profile 行，避免旧行覆盖 bundle。完整安装/升级说明见 [插件说明](PLUGIN.md#安装)。
+
+下面的原生卡片命令记录的是 DSH 0.2.x 手工安装方式，保留用于旧宿主维护；DSH 0.3.0 及以上的 `.agent-presets` 目录不再被读取。
+
 
 ```bash
 export DSH_HOME="$HOME/.dsh-ctf"

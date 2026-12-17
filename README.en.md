@@ -53,12 +53,22 @@ python3 examples/recovery/run.py
 
 Expect `"ok": true`. This synthetic byte-recovery example needs no DSH, model service or live target. A native Solver and memory-permissions walkthrough is also available in [examples](examples/README.md).
 
-### 2. Choose an installation
+### 2. Install the DSH 0.3.0 plugin bundle (recommended)
+
+Requires DSH **0.3.0-rc.3+**, Node.js **24.22.3+**, Linux/WSL and Python 3.10+. In DSH, open **Plugins → Add plugin**, paste the tag-pinned Git address below, install, then choose **Enable now**:
+
+```text
+github:Cristallin2006/DSH-CTF-Mode#v0.8.0
+```
+
+The command-line equivalent is `dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.0`. The bundle brings the CTF preset, host skill provider, analysis memory, supervised orchestration and Web controls. New sessions select **CTF mode** from the preset menu; existing sessions keep their preset. When migrating from the legacy manual full installation, first remove the old profile rows (`hooks-claude-code`, `analysis-memory`, `analysis-control`, `analysis-orchestration`, `dsh-ctf-ui`, `preset-ctf`) so they cannot override the bundle. See [plugin details](docs/PLUGIN.en.md).
+
+### 3. Choose an optional skills-only or legacy installation
 
 | Mode | Best for | Next step |
 |---|---|---|
 | Skills only | Existing DSH users who want specialist knowledge | Run the commands below |
-| Full mode (experimental) | Task state, memory, continuable Solvers and CTF mode controls | Choose a native card or separate profile using [CTF mode setup](docs/CTF-MODE.md) |
+| Legacy full mode (DSH 0.2.x) | The old manual profile, hooks and state installation | Use the [quick start](docs/QUICKSTART.md); DSH 0.3.0+ should use the bundle above |
 
 Skills-only installation:
 
@@ -68,13 +78,13 @@ python3 tools/setup.py --mode skills          # preview
 python3 tools/setup.py --mode skills --apply  # install
 ```
 
-Full mode requires Linux/WSL, Node.js 24+ and an installed DSH. Initialize state, configure your own model and register the host plugins using the [quick start](docs/QUICKSTART.md). Back up and pause/drain existing work before upgrading. Specialist tools are listed in [TOOLSET](TOOLSET.md).
+The legacy full mode requires Linux/WSL, Node.js 24+ and an installed DSH 0.2.x. It initializes state, requires your own model configuration and registers host plugins using the [quick start](docs/QUICKSTART.md). It must not be layered over DSH 0.3.0 profile rows with the same ids. Back up and pause/drain existing work before upgrading. Specialist tools are listed in [TOOLSET](TOOLSET.md).
 
-> This page describes current **main**. [v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) is an older archive that lacks later additions. Use main source for current features.
+> This page describes current **main**. [v0.8.0](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.0) is the DSH 0.3.0 plugin-bundle adaptation; [v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) is an older DSH 0.1.5 archive that lacks later additions.
 
 ## Usage
 
-After installing and enabling the native CTF preset, choose **Settings → Agent presets → Custom → CTF mode**. Select an automatic, prefer-solo or prefer-coordination preference; the session title shows the actual route and readiness. See [CTF mode](docs/CTF-MODE.md) for setup.
+After installing and enabling the bundle, choose **CTF mode** in a new session's preset menu (the preset is also visible under **Settings → Agent presets**). Select an automatic, prefer-solo or prefer-coordination preference; the session title shows the actual route and readiness. See [CTF mode](docs/CTF-MODE.md) for setup.
 
 Send a task to the main agent, for example:
 
@@ -116,7 +126,7 @@ This local record is not an official leaderboard claim. The screenshot does not 
 
 ## Compatibility and validation
 
-Plugins were validated on **Linux/WSL, DSH 0.1.5-rc.3, Node.js 24.21.0 and Python 3.10+**. Check compatibility on other host versions. Native Windows observation tools are included; full host integration was validated on Linux/WSL.
+The plugin bundle was validated on **Linux/WSL, DSH 0.3.0-rc.3, Node.js 24.22.3 and Python 3.10+** for installation, Web controls, skill delivery, native Solvers and read-only collaboration. Check compatibility on other host versions. The legacy Python full mode targets DSH 0.2.x and must not be layered over DSH 0.3.0 profile rows with the same ids. Native Windows observation tools are included; full host integration was validated on Linux/WSL.
 
 - Orchestration, target maps and the project method library are optional experimental features. Delegation benefits depend on task independence and handoff cost.
 - Concurrency and context capacity depend on configuration, model and host. Long material is paged in full, but upstream truncation cannot be repaired; a fixed 1M context is not guaranteed.

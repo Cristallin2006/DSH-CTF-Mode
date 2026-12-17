@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 — DSH 0.3.0 plugin bundle, 2026-12-17
+
+- Package the suite as the installable `@cristallin2006/dsh-ctf-mode` DSH bundle: root `package.json`, generated `cordis.patch.yml`, locales, icon, detail documents and a package skill provider. Install from **Plugins → Add plugin** with the pinned Git tag; no manual file copy or `.agent-presets` directory on DSH 0.3.0. A generated CTF preset copies the installed Standard composition and adds only the CTF host plugin.
+- Fix the self-check failure for required skill delivery. The native visibility guard now recognizes DSH runtime-context snapshots in the current `<system-reminder>` framing, and the native skill-delivery test covers direct delivery, follow-up content reload, compaction, hidden/missing/oversized/escaped/suppressed material, catalog use and Observer isolation on DSH 0.3.0.
+- Migrate native child lifecycles to `startActivation`: persisted child identity, awaited child end, scoped persona and tool composition, read-only collaboration children restricted to `dsh_evidence`, and persistent resume guards. Native tests verify supervised Solver skill delivery and real read-only collaboration results.
+- Create the analysis-state schema during hooks activation and make memory, control and orchestration wait for the base tables. A fresh profile now activates all seven components without a pre-created database. The hooks bridge and hook protocol are bundle dependencies (`0.3.0-rc.3`), removing the legacy global-install requirement.
+- Replace the removed `ctx.settings.register` dependency with file-backed CTF preferences. Update Remote method markers, strict client codecs and the client contribution identity for DSH 0.3.0; verified the session route panel (status, route switches, Hook readiness) in a real Web host. Main-session forks now keep independent CTF state; native subagents remain isolated.
+- Knowledge updates: mandatory reference policy for `ctf-attack-chain`, WSL credential/host/flag navigation cards, `ctf-crypto` runtime diagnostics, `ctf-web` offline differential observations, evidence-first VM guidance in `ghidra-static`, and triage tables in `re-triage` and `vuln-audit`. Update the install manifest for the new files.
+- Tests: the synthetic suite passes; `tests/run.py --native` now runs the DSH 0.3.0 native checks (`skill-delivery`, `memory-collab-native`), while the legacy DSH 0.2.x native set remains available as `--native-legacy`. Browser validation used an isolated Web host with no external model calls.
+
 ## Experimental branch — Offline RE workbench foundation, 2026-10-27
 
 - Correct residual universal anti-debug/emulation claims and fixed engine ordering; extend existing Android/static/dynamic entries with optional workbench routing. No required solving sequence, new task deadline or extra permissions.

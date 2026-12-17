@@ -1,32 +1,53 @@
-import {issueUpserts} from './issues.mjs?revision=0.8.0';
-import {compactWork} from './views.mjs?revision=0.8.0';
+import {issueUpserts} from './issues.mjs?revision=0.9.0';
+import {dshImport} from '../native-deps.mjs';
+import {compactWork} from './views.mjs?revision=0.9.0';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import {createRequire} from 'node:module';
-import {pathToFileURL} from 'node:url';
-import {memoryPlanSchema,contrastSchema,premiseSchema} from './collaborative.mjs?revision=0.8.0';
-import {Engine} from './engine.mjs?revision=0.8.1';
-import {handoffSchema,reportSchema,guidanceSchema} from './contract.mjs?revision=0.8.0';
-import {resolutionSchema} from './resolution.mjs?revision=0.8.0';
-import {executionPlanSchema} from './planning.mjs?revision=0.8.0';
+import {memoryPlanSchema,contrastSchema,premiseSchema} from './collaborative.mjs?revision=0.9.0';
+import {Engine} from './engine.mjs?revision=0.9.0';
+import {handoffSchema,reportSchema,guidanceSchema} from './contract.mjs?revision=0.9.0';
+import {resolutionSchema} from './resolution.mjs?revision=0.9.0';
+import {executionPlanSchema} from './planning.mjs?revision=0.9.0';
+async function waitForAnalysisTables(root,tables,timeoutMs=45000){
+  const deadline=Date.now()+timeoutMs;
+  for(;;){
+    const file=path.join(root,'state.sqlite3');
+    if(fs.existsSync(file)){
+      let db;
+      try{
+        const {DatabaseSync}=await import('node:sqlite');
+        db=new DatabaseSync(file,{readOnly:true});
+        const have=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row=>row.name));
+        if(tables.every(name=>have.has(name)))return true;
+      }catch{}
+      finally{try{db?.close();}catch{}}
+    }
+    if(Date.now()>=deadline)return false;
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
+}
+
 export const name='analysis-orchestration';
 export const inject=['tools','agents','subagents','systemPrompt','skills'];
-const nativeRequire=createRequire(path.join(process.env.DSH_NATIVE_PACKAGE_ROOT??'/opt/node24/lib/node_modules/@deepseek-ai/dsh','package.json'));
-const {renderSkillContent}=await import(pathToFileURL(nativeRequire.resolve('@deepseek-ai/dsh-skill')).href);
-const {createUserMessage}=await import(pathToFileURL(nativeRequire.resolve('@deepseek-ai/dsh-llm')).href);
+const {renderSkillContent}=await dshImport('@deepseek-ai/dsh-skill');
+const {createUserMessage}=await dshImport('@deepseek-ai/dsh-llm');
 const actions={work_document:['work','offset','max_bytes','snapshot'],issues:['expected_signature','expected_revision','upsert','remove','offset','limit','max_bytes','snapshot','issue_set_id'],enable:['max_parallel','heartbeat_ms','task_ms','max_wakeups'],memory_grant:['work','memory_plan','expected_grant_revision'],set_premises:['decision_premises','expected_revision'],add:['memory_plan','contrast_plan','key','question','success','depends_on','tools','role','observe_work','timeout_ms','max_steps','handoff','skill_plan','execution_plan','objective_ref','assignment_kind','source_work','branch_reason'],set_execution:['work','execution_plan'],preflight:['work'],route:['objective_ref'],bind_objective:['work','objective_ref'],events:['work','after_seq','snapshot_seq','limit','max_bytes'],event:['seq','offset','max_bytes','expected_revision'],decision:['offset','max_bytes','snapshot','expected_revision'],set_skills:['work','skill_plan'],dispatch:['work'],status:['view','work','objective_ref','states','offset','limit','max_bytes','snapshot'],resolve:['expected_signature','resolution'],result:['work','view','offset','max_bytes','expected_revision'],trace:['work'],request_checkpoint:['work','reason'],wait:['after_seq','timeout_ms'],followup:['work','message','skill_plan','neutral'],steer:['work','message','guidance'],cancel:['work','reason'],review:['work','decision','reason'],pause:['reason'],resume:[],disable:['reason'],finish:['reason'],recover:[]};
-export function apply(ctx,config={}){
+export async function apply(ctx,config={}){
   if(config.enabled!==true)return;
-  const state=fs.realpathSync(config.stateRoot??'/root/.dsh/analysis-state');
-  const engine=new Engine(ctx,state,text=>createUserMessage({content:[{type:'text',text}],source:{kind:'plugin',plugin:name}}),{...config,renderSkillContent});
+  const rawState=config.stateRoot??path.join(process.env.DSH_HOME||path.join(os.homedir(),'.dsh'),'analysis-state');
+  fs.mkdirSync(rawState,{recursive:true,mode:0o700});
+  const state=fs.realpathSync(rawState);
+  await waitForAnalysisTables(state,['tasks','sessions','targets','mem_owners']);
+  const engine=new Engine(ctx,state,text=>createUserMessage({content:[{type:'text',text}],source:{kind:'analysis-orchestration'}}),{...config,renderSkillContent});
   const file=path.join(state,'health','orchestration-host-'+process.pid+'.json');fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
   let published=false;
-  const save=()=>{if(published){try{const previous=JSON.parse(fs.readFileSync(file,'utf8'));if(previous.host!==engine.host)return;}catch(e){if(e.code!=='ENOENT')throw e;}}const value={version:'0.8.1',ok:!engine.fault,error:engine.fault,notification_warning:engine.noticeFault,pid:process.pid,host:engine.host,active:engine.active.size,solverDefaultTools:['skill','dsh_solver_feedback'],observerDefaultTools:[],capabilities:['dedicated coordinator','native asynchronous Solvers','event and heartbeat supervision','steer and confirmed cancellation','read-only optional observer','native continuable children','no default task deadline or step cap','durable idle decision review','versioned completion resolution','host-loaded required skills and current-context visibility receipts','skill-owned mandatory reference policies','uncapped cumulative work and map entries','full paged assignment text and result revisions','batched unresolved issue snapshots','explicit objective continuity','execution capability preflight','bounded status and cursor-based event/result pages','explicit decision premises with shared completion guard','scoped native Solver memory broker','versioned second-angle contracts'],coverage:'opt-in tasks; ordinary native permissions; no global request counting; strict HTTP sessions unsupported'};const tmp=file+'.'+engine.host+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value),{mode:0o600});fs.renameSync(tmp,file);published=true;};save();
+  const save=()=>{if(published){try{const previous=JSON.parse(fs.readFileSync(file,'utf8'));if(previous.host!==engine.host)return;}catch(e){if(e.code!=='ENOENT')throw e;}}const value={version:'0.9.0',ok:!engine.fault,error:engine.fault,notification_warning:engine.noticeFault,pid:process.pid,host:engine.host,active:engine.active.size,solverDefaultTools:['skill','dsh_solver_feedback'],observerDefaultTools:[],capabilities:['dedicated coordinator','native asynchronous Solvers','event and heartbeat supervision','steer and confirmed cancellation','read-only optional observer','native continuable children','no default task deadline or step cap','durable idle decision review','versioned completion resolution','host-loaded required skills and current-context visibility receipts','skill-owned mandatory reference policies','uncapped cumulative work and map entries','full paged assignment text and result revisions','batched unresolved issue snapshots','explicit objective continuity','execution capability preflight','bounded status and cursor-based event/result pages','explicit decision premises with shared completion guard','scoped native Solver memory broker','versioned second-angle contracts'],coverage:'opt-in tasks; ordinary native permissions; no global request counting; strict HTTP sessions unsupported'};const tmp=file+'.'+engine.host+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value),{mode:0o600});fs.renameSync(tmp,file);published=true;};save();
   ctx.on('agent/created',({agent})=>engine.attach(agent));
   ctx.on('agent/disposed',({agent})=>engine.disposeParent(agent));
   ctx.on('system-prompt/assemble',async(_assembly,context,next)=>engine.materials.assemble(engine.collaborative.assemble(await next(),context),context));
   ctx.on('agent/pre-step',(p,next)=>engine.beforeStep(p,next));
-  ctx.on('subagent/end',info=>{if(engine.closed)return;try{engine.lifecycle.end(info);}catch(e){engine.fault='Native child settlement failed: '+String(e.message).slice(0,300);for(const item of engine.active.values())item.controller.abort('Settlement failed');}});
+  ctx.on('subagent/end',info=>{engine.childEnded(info);if(engine.closed)return;try{engine.lifecycle.end(info);}catch(e){engine.fault='Native child settlement failed: '+String(e.message).slice(0,300);for(const item of engine.active.values())item.controller.abort('Settlement failed');}});
   ctx.on('agent/inbox/claimed',p=>engine.claimed(p));
   ctx.on('agent/inbox/discarded',p=>engine.claimed(p,true));
   ctx.on('tools/pre-execute',(exec,next)=>engine.preTool(exec,next));
@@ -41,8 +62,8 @@ export function apply(ctx,config={}){
     async execute(args,exec){
       if(args.action==='health'){
         const header=exec?.agent?.session?.header;
-        const run=header&&!header.parentSession&&header.origin!=='subagent'?engine.runFor(header.id):null;
-        return JSON.stringify({version:'0.8.1',ok:!engine.fault,error:engine.fault,active:engine.active.size,
+        const run=header?.id&&header.origin!=='subagent'?engine.runFor(header.id):null;
+        return JSON.stringify({version:'0.9.0',ok:!engine.fault,error:engine.fault,active:engine.active.size,
           current_run:run?{task:run.task,state:run.state,host_current:run.host===engine.host,
             unsettled:engine.store.hasStates(run,['launching','running','stopping','cleanup_unknown'])}:null});
       }

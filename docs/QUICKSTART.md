@@ -2,9 +2,9 @@
 
 [中文首页](../README.md) · [English](../README.en.md) · [日本語](../README.ja.md) · [示例说明 / Examples](../examples/README.md)
 
-先下载 [v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Skill/releases/tag/v0.7.0) 的源码包并解压，或克隆仓库；以下命令均在仓库根目录执行。安装器仅使用 Python 标准库，不下载 DSH、模型或专业工具。
+> **DSH 0.3.0-rc.3 及以上**：请使用插件包，在 **插件 → 添加插件** 中安装 `github:Cristallin2006/DSH-CTF-Mode#v0.8.0`，安装后点击 **立即启用**。安装、升级和旧 profile 行清理见 [DSH CTF mode 插件说明](PLUGIN.md#安装)。DSH 0.3.0 不再读取旧的 `.agent-presets` 目录，本页后面的 `tools/setup.py` 完整模式只适用于 DSH 0.2.x。
 
-2026-10-21 的四域核心卡与格式契约更新目前位于 `main`，不包含在上述旧标签下载包中；需要本次知识更新时使用当前分支源码。This knowledge update requires `main`. 今回の知識更新には `main` を使用してください。
+以下命令均在仓库根目录执行。旧版安装器仅使用 Python 标准库，不下载 DSH、模型或专业工具。克隆当前仓库源码即可继续下面的离线示例。
 
 ## 1. 不安装，先运行
 
@@ -37,7 +37,7 @@ python3 tools/setup.py --mode skills --apply
 
 ### 完整编排（WSL / Linux）
 
-本次验证宿主：DSH **0.1.5-rc.3**、Node.js **24.21.0**、Python **3.10+**。其他版本需先验证兼容性。状态目录不能放在 `/mnt/`；建议初次体验使用独立 home：
+旧版完整模式验证宿主：DSH **0.1.5-rc.3**、Node.js **24.21.0**、Python **3.10+**。DSH 0.3.0 请使用插件包；其他版本需先验证兼容性。状态目录不能放在 `/mnt/`；建议初次体验使用独立 home：
 
 ```bash
 export DSH_HOME="$HOME/.dsh-ctf-preview"
@@ -68,9 +68,9 @@ dsh --profile ctf-preview --patch "$DSH_HOME/launch/ctf-orchestration.patch.json
 
 补丁不包含 `analysis-control` 请求控制策略，不提供全局 HTTP 计费或配额拦截；需要该策略时参考[插件文档](../plugins/README.md)，它与可执行 Solver 的兼容边界保持不变。专业工具如 Ghidra/JDK 仍需自行安装，见 [TOOLSET.md](../TOOLSET.md)。
 
-## 可选 CTF 启动预设
+## 旧版 DSH 0.2.x：可选 CTF 启动预设
 
-需要主会话主动选择单兵/编排、并在模型调用前强制交付相关 skill 与验证本会话钩子时，使用 `python3 tools/setup.py --mode full --preset ctf` 预览。应用后用 `python3 "$DSH_HOME/launch/ctf.py" --profile ctf` 启动；首次新建 profile 加 `--from-default-profile web`。完整命令、auto/固定模式和故障边界见 [CTF 模式](CTF-MODE.md)。已有 profile 请先按维护流程合并，避免重复注册桥接。
+以下流程已不再被 DSH 0.3.0 读取，保留用于旧宿主维护。需要主会话主动选择单兵/编排、并在模型调用前强制交付相关 skill 与验证本会话钩子时，使用 `python3 tools/setup.py --mode full --preset ctf` 预览。应用后用 `python3 "$DSH_HOME/launch/ctf.py" --profile ctf` 启动；首次新建 profile 加 `--from-default-profile web`。完整命令、auto/固定模式和故障边界见 [CTF 模式](CTF-MODE.md)。已有 profile 请先按维护流程合并，避免重复注册桥接。
 
 安装后如何下任务、给 Solver 建议、补材料、暂停恢复与要求结果，见 [Agent 操作手册与提示词](AGENT-OPERATIONS.md)。
 

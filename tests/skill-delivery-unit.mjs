@@ -17,8 +17,9 @@ const ctx={agents:{get:id=>children.get(id)??parent},tools:{get:()=>({})},skills
 const e=new Engine(ctx,root,text=>({id:randomUUID(),content:[{type:'text',text}]}),{renderSkillContent:skill=>skill.content});
 const call=(action,options={})=>e.command({action,task:'task',options},{agent:parent,signal:new AbortController().signal});
 const plan={required:[{name:'fixture',reason:'Local asynchronous fixture'}]},checks=[];
-async function child(key){let w=await call('add',{key,question:'Local question',success:'No scope widening',execution_plan:{kind:'materials',requirements:[]},skill_plan:plan});const r=e.store.run('task');w=e.store.claim(r,w.id,e.host,3);w.child=randomUUID();w.mode='continuable';w.state='running';e.store.saveWork(w);const agent={session:{header:{id:w.child,parentSession:'main',origin:'subagent'},surface:{nodes:[]},eventAt:()=>null},cancel(){}};children.set(w.child,agent);e.lifecycle.item(r,w,parent);return {w,agent};}
+async function child(key){let w=await call('add',{key,question:'Local question',success:'No scope widening',execution_plan:{kind:'materials',requirements:[]},skill_plan:plan});const r=e.store.run('task');w=e.store.claim(r,w.id,e.host,3);w.child=randomUUID();w.mode='continuable';w.state='running';e.store.saveWork(w);const agent={session:{header:{id:w.child,parentSession:'main',origin:'subagent'},surface:{nodes:[]},eventAt:()=>null},inbox:{clear(){}},cancel(){e.childEnded({id:w.child});}};children.set(w.child,agent);e.lifecycle.item(r,w,parent);return {w,agent};}
 const decision=assembly=>({kind:'enter',messages:[{source:{kind:'plugin',plugin:'@deepseek-ai/dsh-system-prompt'},content:[{type:'text',text:'Current runtime context\n'+assembly.contexts.map(c=>c.text).join('\n')}]}]});
+const currentDecision=assembly=>({kind:'enter',messages:[{source:{kind:'runtime-context',form:'snapshot',sections:[]},content:[{type:'text',text:'<system-reminder>\nThe following information describes your current session:\n\n'+assembly.contexts.map(c=>c.text).join('\n\n')+'\n</system-reminder>'}]}]});
 try{
   await call('enable');const first=await child('visible');
   const assemble=()=>e.materials.assemble({contexts:[]},{agent:first.agent,signal:new AbortController().signal});
@@ -27,6 +28,13 @@ try{
   const changed=e.store.work('task',first.w.id);changed.skill_plan=skillPlan({required:[],none_reason:'A later explicit selection'});e.store.saveWork(changed);assert.equal(e.materials.verify(first.agent,decision(a)).kind,'reject','Stored delivered flag cannot satisfy a changed plan');
   checks.push('Registry resolution uses the child scope; repeated unchanged steps do not add delivery events; changed plan invalidates prior preparation');
   await call('cancel',{work:first.w.id,reason:'Close first fixture'});
+  const current=await child('runtime-context-visible');
+  const currentAssembly=await e.materials.assemble({contexts:[]},{agent:current.agent,signal:new AbortController().signal});
+  assert.equal(e.materials.verify(current.agent,currentDecision({contexts:[]})).kind,'reject','A runtime-context decision without the full prepared material must not satisfy visibility');
+  assert.equal(e.materials.verify(current.agent,currentDecision(currentAssembly)).kind,'enter','Current runtime-context snapshots (source.kind=runtime-context) must satisfy visibility when they contain the full prepared material');
+  assert.equal(e.store.work('task',current.w.id).skill_delivery.state,'delivered');
+  checks.push('Current runtime-context snapshots (source.kind=runtime-context) are recognized as native visibility; a snapshot without the full material still fails closed');
+  await call('cancel',{work:current.w.id,reason:'Close runtime-context fixture'});
   const second=await child('cancel-race');let release;gate=new Promise(resolve=>release=resolve);const count=lookups;const loading=e.materials.assemble({contexts:[]},{agent:second.agent,signal:new AbortController().signal});
   while(lookups===count)await new Promise(resolve=>setTimeout(resolve,1));await call('cancel',{work:second.w.id,reason:'Cancel while provider is loading'});release();await loading;gate=null;
   assert.equal(e.store.work('task',second.w.id).state,'cancelled');assert(!e.materials.prepared.has(second.w.child));

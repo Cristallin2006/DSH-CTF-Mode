@@ -1,14 +1,14 @@
-import {Packets} from './packets.mjs?revision=0.8.0';
-import {Collaborative,contrastState,independent} from './collaborative.mjs?revision=0.8.0';
-import {premiseBasis} from './premises.mjs?revision=0.8.0';
-import {Materials,skillPlan} from './materials.mjs?revision=0.8.0';
-import {Resolution} from './resolution.mjs?revision=0.8.0';
-import {executionPlan,preflight,route} from './planning.mjs?revision=0.8.0';
-import {statusView,eventPage,resultPage} from './views.mjs?revision=0.8.0';
-import {Continuable} from './continuable.mjs?revision=0.8.0';
+import {Packets} from './packets.mjs?revision=0.9.0';
+import {Collaborative,contrastState,independent} from './collaborative.mjs?revision=0.9.0';
+import {premiseBasis} from './premises.mjs?revision=0.9.0';
+import {Materials,skillPlan} from './materials.mjs?revision=0.9.0';
+import {Resolution} from './resolution.mjs?revision=0.9.0';
+import {executionPlan,preflight,route} from './planning.mjs?revision=0.9.0';
+import {statusView,eventPage,resultPage} from './views.mjs?revision=0.9.0';
+import {Continuable} from './continuable.mjs?revision=0.9.0';
 import {randomUUID} from 'node:crypto';
-import {Store,identity,hash,live,text,integer} from './store.mjs?revision=0.8.0';
-import {handoff,report,guidance,taskContext,activity,trace,workSummary,eventSummary} from './contract.mjs?revision=0.8.0';
+import {Store,identity,hash,live,text,integer} from './store.mjs?revision=0.9.0';
+import {handoff,report,guidance,taskContext,activity,trace,workSummary,eventSummary} from './contract.mjs?revision=0.9.0';
 
 const otherControl=new Set(['send_message','interrupt_agent','list_agents','workflow','ralph','create_goal','update_goal','exit_plan_mode']);
 const forbidden=n=>n!=='dsh_re_experiment'&&(otherControl.has(n)||/^(analysis_|dsh_|job_|run_code$|task$|subagent|agent_|mcp__.*(?:start|stop|submit|delete).*challenge)/i.test(n));
@@ -19,14 +19,14 @@ export class Engine {
   constructor(ctx,root,message,config={}){
     this.ctx=ctx;this.store=new Store(root);this.message=message;this.host=randomUUID();this.maxGlobal=config.maxParallel??3;
     integer(this.maxGlobal,1,4,'host maxParallel');this.drainMs=config.drainMs??5000;
-    this.active=new Map();this.children=new Map();this.parents=new Map();this.pending=new Map();this.waiters=new Map();this.guidanceWaiters=new Map();this.disposers=new Map();this.abortListeners=new Map();this.background=new Set();this.tickTask=null;this.closeTask=null;this.closing=false;this.traceCache=new Map();this.quarantines=new Map();this.fault=null;this.closed=false;this.ticking=false;this.startChain=Promise.resolve();this.creating=null;this.lifecycle=new Continuable(this);this.resolutions=new Resolution(this);this.noticeFault=null;this.materials=new Materials(this,config.renderSkillContent);this.collaborative=new Collaborative(this);this.packets=new Packets(this);
+    this.active=new Map();this.children=new Map();this.parents=new Map();this.pending=new Map();this.waiters=new Map();this.guidanceWaiters=new Map();this.childEndWaiters=new Map();this.disposers=new Map();this.abortListeners=new Map();this.background=new Set();this.tickTask=null;this.closeTask=null;this.closing=false;this.traceCache=new Map();this.quarantines=new Map();this.fault=null;this.closed=false;this.ticking=false;this.startChain=Promise.resolve();this.creating=null;this.lifecycle=new Continuable(this);this.resolutions=new Resolution(this);this.noticeFault=null;this.materials=new Materials(this,config.renderSkillContent);this.collaborative=new Collaborative(this);this.packets=new Packets(this);
   }
-  root(agent){const h=agent?.session?.header;if(!h?.id||h.origin==='subagent'||h.parentSession)throw Error('Owning main session required');return h.id;}
+  root(agent){const h=agent?.session?.header;if(!h?.id||h.origin==='subagent')throw Error('Owning main session required');return h.id;}
   runFor(owner){if(this.closed||this.closing)return;return this.store.all('SELECT task FROM orch_runs WHERE owner=?',owner).map(x=>this.store.run(x.task)).find(x=>['enabled','paused'].includes(x.state));}
   attach(agent){
     if(this.closed||this.closing)return;
     const h=agent?.session?.header;if(!h?.id)return;
-    if(h.origin==='subagent'||h.parentSession){const item=this.children.get(h.id);if(item&&h.parentSession===item.parent)item.run.localAgent=agent;else if(this.child(agent)?.orphan)this.quarantine(agent);return;}
+    if(h.origin==='subagent'){const item=this.children.get(h.id);if(item&&h.parentSession===item.parent){item.run.localAgent=agent;this.composeSolver(agent,item);}else if(this.child(agent)?.orphan)this.quarantine(agent);return;}
     if(this.parents.has(h.id))return;
     this.parents.set(h.id,agent);
     const d=agent.ctx.systemPrompt.context({name:'analysis-orchestration:role',order:879,text:()=>{
@@ -44,15 +44,64 @@ export class Engine {
   }
   quarantine(agent){
     const id=agent.session.header.id;if(this.quarantines.has(id))return;
-    // Creation is a synchronous publication edge. Drain after native inbox
+    // Creation is a synchronous publication edge. Cancel after native inbox
     // admission has unwound; a step guard meanwhile prevents all execution.
     const cleanup=new Promise(resolve=>setTimeout(resolve,0)).then(async()=>{
-      const parent=this.ctx.agents.get(agent.session.header.parentSession);
       if(this.ctx.agents.get(id)!==agent)return;
-      if(!parent)throw Error('Unauthorized resumed child has no live parent for confirmed teardown');
-      await this.ctx.subagents.drainContinuableChildren(parent,[id]);
+      const waiter=this.expectChildEnd(id);
+      try{
+        try{agent.inbox.clear();}catch{}
+        try{agent.cancel({kind:'parent'});}catch{}
+        await this.waitForEnd(waiter,this.drainMs,'Unauthorized child cleanup unconfirmed');
+      } finally { waiter.cancel(); }
     }).catch(e=>{this.fault='Unauthorized child teardown unconfirmed: '+shortError(e);}).finally(()=>this.quarantines.delete(id));
     this.quarantines.set(id,cleanup);
+  }
+  composeSolver(agent,item){
+    if(item.run.composedAgent===agent)return;
+    item.run.composedAgent=agent;
+    try{
+      const w=this.store.work(item.task,item.id),allowed=w.effective_tools??this.effectiveTools(w);
+      if(!agent.ctx?.tools||!agent.ctx?.systemPrompt)throw Error('Native Solver context lacks tools/systemPrompt services');
+      agent.ctx.tools.restrict({allow:allowed});
+      agent.ctx.systemPrompt.section({name:'deployment:persona-prefix',order:agent.ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_PREFIX'),text:this.persona(w)});
+    }catch(error){
+      item.compositionError=shortError(error);
+      try{agent.inbox.clear();}catch{}
+      try{agent.cancel({kind:'parent'});}catch{}
+      try{const r=this.store.run(item.task),w=this.store.work(item.task,item.id);w.diagnostic='Solver composition failed: '+item.compositionError;this.store.saveWork(w);if(r)this.store.event(r,item.id,'composition_failed',{error:item.compositionError});}catch{}
+      item.controller?.abort('Solver composition failed: '+item.compositionError);
+    }
+  }
+  expectChildEnd(id){
+    const waiters=this.childEndWaiters.get(id)??new Set();
+    let resolve;const promise=new Promise(r=>{resolve=r;});
+    const waiter={promise,settled:false,cancel:()=>{waiters.delete(waiter);if(!waiters.size)this.childEndWaiters.delete(id);}};
+    waiter.resolve=()=>{if(waiter.settled)return;waiter.settled=true;resolve();};
+    waiters.add(waiter);this.childEndWaiters.set(id,waiters);return waiter;
+  }
+  childEnded(info){
+    const waiters=info?.id&&this.childEndWaiters.get(info.id);if(!waiters)return;
+    this.childEndWaiters.delete(info.id);
+    for(const waiter of [...waiters]){waiters.delete(waiter);waiter.resolve();}
+  }
+  async waitForEnd(waiter,ms,message){
+    let timer;
+    try{await Promise.race([waiter.promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);timer.unref?.();})]);}
+    finally{if(timer)clearTimeout(timer);}
+  }
+  async stopChild(item,waiter){
+    let failure;
+    try{
+      if(item.activation){try{await item.activation.dispose();}catch(error){failure=error;}}
+      const child=this.ctx.agents.get(item.child);
+      if(child){
+        try{child.inbox.clear();}catch(error){failure??=error;}
+        try{child.cancel({kind:'parent'});}catch(error){failure??=error;}
+        try{await this.waitForEnd(waiter,this.drainMs,'Native child cleanup unconfirmed');}catch(error){failure??=error;}
+      }
+    }catch(error){failure??=error;}
+    if(failure)throw failure;
   }
   persona(w){return w.role==='observer'?'You are a read-only observer. Review only supplied observations and evidence gaps. You have no tools or authority to alter scope or verification. Return a concise advisory assessment.':'You are an autonomous Solver in a continuable child conversation. Required skills declared by the coordinator are host-loaded into current runtime context before model execution. Do not pretend missing delivery succeeded. Use skill for other relevant specialist methods and deeper references on demand. You have an independent context, not the parent conversation. Required assignment packets contain exact full text, not summaries; use dsh_solver_feedback read_material and all pages before execution. Page receipts do not prove understanding or that text remains visible after compaction; reread relevant originals when needed. Large files stay at their explicit input references and require granted reading tools; never infer whole-file coverage from a truncated tool preview. Check recorded goals, user constraints, assigned tools, inputs and evidence. Claims, adopted dependencies and technical diagnoses need verification; adoption is not acceptance. Supported negative, inconclusive and blocked outcomes are valid. Use dsh_solver_feedback progress for meaningful evidence changes, blockers and before returning. Keep reports compact and cite original evidence. When blocked on information the coordinator can supply, report what is needed and return to idle; a follow-up can resume this same child conversation, so do not poll or keep calling tools merely to stay alive. await_guidance remains an optional bounded wait. Acknowledge guidance IDs with understood, then applied/evaluated or disagreed/blocked with reasons. Preserve a better-supported route when advice conflicts with evidence. Coordinator phases may be clarified within existing user scope; guidance grants no new tools or user authorization. There is no default task deadline, step cap or requirement to rush; individual tools still have timeouts. Do not increase network load because time passes. No further delegation or arbitrary background/detached processes; explicitly granted dsh_re_experiment may launch operator-configured managed local experiments. No task identity changes, global memory writes or unguarded shared-project writes. For consequential negative findings state the tested proposition, conditions, evidence and what remains unexcluded; cite accessible original materials and the next discriminating experiment or deferral reason. Reuse relevant negative evidence when available; repeated attempts require a reason, not a new worker name. Do not broaden enumeration or share credentials merely because another task succeeded. Resource conflicts are not permission to close instances: identify exact resource and generation and verify other users. Candidate, verification and request counts differ; do not exceed or silently remove real user limits, and report unsupported controlled paths. Missing reachability is initially unresolved, not automatically an environment defect or operator fault. Return findings and limits without claiming external acceptance.';}
   detachParentAbort(owner){const entry=this.abortListeners.get(owner);if(entry){entry.signal.removeEventListener('abort',entry.listener);this.abortListeners.delete(owner);}}
@@ -72,6 +121,7 @@ export class Engine {
     if(this.closed)return next();if(this.closing){if(this.children.has(agent?.session?.header?.id)){agent.cancel({kind:'parent'});return Promise.resolve({kind:'reject'});}return next();}
     const item=this.child(agent);
     if(item){
+      if(item.compositionError){agent.cancel({kind:'parent'});return Promise.resolve({kind:'reject'});}
       const r=this.store.run(item.task);if(item.orphan||item.controller.signal.aborted||this.closed||this.fault||!r||r.host!==this.host||r.state!=='enabled'||!['launching','running'].includes(this.store.work(item.task,item.id).state)){agent.cancel({kind:'parent'});return Promise.resolve({kind:'reject'});}
       try{this.store.scope(r);}catch{item.controller.abort('Solver scope invalid');return Promise.resolve({kind:'reject'});}
       try{this.checkExecution(r,item.id,agent);}catch(error){const current=this.store.work(item.task,item.id);current.diagnostic=shortError(error);this.store.saveWork(current);item.controller.abort('Execution preflight blocked');return Promise.resolve({kind:'reject'});}
@@ -106,9 +156,12 @@ export class Engine {
     const sid=exec.agent?.session?.header?.id,item=this.child(exec.agent);
     if(item){
       if(item.orphan){exec.agent.cancel({kind:'parent'});return {kind:'deny',reason:'Orchestration child requires an explicit authorized follow-up in its owning host'};}
+      if(item.compositionError)return {kind:'deny',reason:'Solver composition failed: '+item.compositionError};
       try{const r=this.store.run(item.task);if(this.closed||this.fault||!r||r.state!=='enabled'||r.host!==this.host)throw Error('Solver execution paused');this.store.scope(r);
       }catch(e){item.controller.abort('Solver scope invalid');return {kind:'deny',reason:shortError(e)};}
-      const assigned=this.store.work(item.task,item.id);if(this.packets.pending(assigned,sid).length&&!(exec.name==='dsh_solver_feedback'&&['read_material','materials','context','progress'].includes(exec.arguments?.action)))return {kind:'deny',reason:'Read the complete required assignment materials with dsh_solver_feedback read_material before execution'};
+      const assigned=this.store.work(item.task,item.id),allowed=assigned.effective_tools??this.effectiveTools(assigned);
+      if(!allowed.includes(exec.name))return {kind:'deny',reason:'Tool '+exec.name+' is outside this Solver grant'};
+      if(this.packets.pending(assigned,sid).length&&!(exec.name==='dsh_solver_feedback'&&['read_material','materials','context','progress'].includes(exec.arguments?.action)))return {kind:'deny',reason:'Read the complete required assignment materials with dsh_solver_feedback read_material before execution'};
       if(exec.name==='bash'&&exec.arguments?.run_in_background===true)return {kind:'deny',reason:'Orchestrated Solvers use foreground jobs tied to their native lifetime'};
       return next();
     }

@@ -12,6 +12,7 @@ db.exec('CREATE TABLE tasks(id TEXT,data TEXT);CREATE TABLE sessions(id TEXT,tas
 db.prepare('INSERT INTO tasks VALUES(?,?)').run('task',JSON.stringify({status:'running',goal:'Synthetic invariant checks',constraints:{}}));db.prepare('INSERT INTO sessions VALUES(?,?)').run('main','task');db.prepare('INSERT INTO mem_owners VALUES(?,?)').run('task','main');db.close();
 const parent={id:'main',session:{header:{id:'main'}},options:{},ctx:{systemPrompt:{context:()=>()=>{}}},inbox:{remove(){}},steer(){}},child={id:'child',session:{header:{id:'child',parentSession:'main',origin:'subagent'}},cancel(){}};
 const ctx={tools:{get:()=>({})},agents:{get:id=>id==='main'?parent:child},subagents:{async sendMessage(){return randomUUID();},async drainContinuableChildren(){}}},e=new Engine(ctx,root,text=>({id:randomUUID(),content:[{type:'text',text}]})),checks=[];
+child.cancel=()=>e.childEnded({id:'child'});child.inbox={clear(){}};
 const call=(action,options={})=>e.command({action,task:'task',options:action==='add'?{execution_plan:{kind:'materials',requirements:[]},skill_plan:{required:[],none_reason:'Synthetic orchestration fixture has no specialist-method requirement'},...options}:options},{agent:parent,signal:new AbortController().signal});
 try{
  const enabled=await call('enable');assert.equal(enabled.expires,null);assert.equal(enabled.max_wakeups,null);let r=e.store.run('task');r.started=Date.now()-86400000;r.wakeups=10000;e.store.save(r);await e.tick();assert.equal(e.store.run('task').state,'enabled');

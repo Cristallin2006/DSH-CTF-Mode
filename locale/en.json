@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH CTF mode",
+    "description": "Adds a CTF agent preset, host-loaded specialist skills, session route controls, analysis memory, and supervised native solvers to DeepSeek Harness.",
+    "detail": "docs/PLUGIN.en.md"
+  }
+}

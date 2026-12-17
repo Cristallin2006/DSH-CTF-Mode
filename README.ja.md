@@ -53,12 +53,22 @@ python3 examples/recovery/run.py
 
 `"ok": true` が出れば成功です。合成データによるバイト復元例で、DSH、モデルサービス、実際の対象への接続は不要です。ネイティブ Solver とメモリ権限の例も[実行例一覧](examples/README.md)にあります。
 
-### 2. インストール方式を選ぶ
+### 2. DSH 0.3.0 プラグインバンドルをインストール（推奨）
+
+DSH **0.3.0-rc.3 以上**、Node.js **24.22.3 以上**、Linux/WSL、Python 3.10 以上が必要です。DSH で **プラグイン → プラグインを追加** を開き、以下のタグ固定の Git アドレスを貼り付けてインストールし、**今すぐ有効化** を選びます。
+
+```text
+github:Cristallin2006/DSH-CTF-Mode#v0.8.0
+```
+
+コマンドラインでは `dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.0` です。このバンドルには CTF プリセット、ホストのスキル提供者、分析メモリ、監督付き編成、Web コントロールが含まれます。新しいセッションのプリセットメニューで **CTF モード** を選びます。既存セッションのプリセットは変わりません。旧式の手動フルインストールから移行する場合は、古い profile 行（`hooks-claude-code`、`analysis-memory`、`analysis-control`、`analysis-orchestration`、`dsh-ctf-ui`、`preset-ctf`）を先に削除し、バンドルを上書きしないようにしてください。詳細は[プラグインの説明](docs/PLUGIN.md)をご覧ください。
+
+### 3. 任意：スキルのみ、または旧式フルモード
 
 | 方式 | 用途 | 次の手順 |
 |---|---|---|
 | スキルのみ | 既存の DSH に専門知識を追加したい | 下記のコマンドを実行 |
-| 完全モード（実験的） | 状態管理、メモリ、継続型 Solver、CTF モード操作を使いたい | [CTF モードの手順](docs/CTF-MODE.md)で、ネイティブカードまたは独立 profile を選ぶ |
+| 旧式フルモード（DSH 0.2.x） | 旧式の手動 profile、フック、状態インストール | [入門ガイド](docs/QUICKSTART.md)を参照。DSH 0.3.0 以上は上記のバンドルを使用 |
 
 スキルのみのインストール：
 
@@ -68,13 +78,13 @@ python3 tools/setup.py --mode skills          # プレビュー
 python3 tools/setup.py --mode skills --apply  # 適用
 ```
 
-完全モードには Linux/WSL、Node.js 24 以上、インストール済みの DSH が必要です。[入門ガイド](docs/QUICKSTART.md)に従い、状態の初期化、独自のモデル設定、ホストプラグインの登録を行ってください。更新前はバックアップし、既存タスクと子プロセスの終了を確認します。専門ツールは [TOOLSET](TOOLSET.md) を参照してください。
+旧式フルモードには Linux/WSL、Node.js 24 以上、インストール済みの DSH 0.2.x が必要です。[入門ガイド](docs/QUICKSTART.md)に従い、状態の初期化、独自のモデル設定、ホストプラグインの登録を行ってください。DSH 0.3.0 の同じ id の profile 行とは併用できません。更新前はバックアップし、既存タスクと子プロセスの終了を確認します。専門ツールは [TOOLSET](TOOLSET.md) を参照してください。
 
-> このページは現在の **main** を説明しています。[v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) は以前のアーカイブで、後から追加した機能を含みません。現在の機能には main のソースを使用してください。
+> このページは現在の **main** を説明しています。[v0.8.0](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.0) は DSH 0.3.0 プラグインバンドル向けの版です。[v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) は以前の DSH 0.1.5 向けアーカイブで、後から追加した機能を含みません。
 
 ## 使い方
 
-ネイティブ CTF プリセットをインストール・有効化した後、**設定 → Agent プリセット → カスタム → CTF モード** を選択します。「自動判断 / 単独優先 / 協調優先」を設定でき、タイトル横に実際のモードと準備状態が表示されます。導入手順は [CTF モード](docs/CTF-MODE.md)をご覧ください。
+バンドルをインストールして有効化した後、新しいセッションのプリセットメニューで **CTF モード** を選びます（**設定 → Agent プリセット** からも確認できます）。「自動判断 / 単独優先 / 協調優先」を設定でき、タイトル横に実際のモードと準備状態が表示されます。導入手順は [CTF モード](docs/CTF-MODE.md)をご覧ください。
 
 主エージェントに自然言語で依頼します。
 
@@ -116,7 +126,7 @@ flowchart LR
 
 ## 互換性と検証
 
-プラグインは **Linux/WSL、DSH 0.1.5-rc.3、Node.js 24.21.0、Python 3.10 以上**で検証しました。他のホストバージョンでは互換性を確認してください。Windows ネイティブの観察ツールもありますが、完全なホスト統合の検証環境は Linux/WSL です。
+プラグインバンドルは **Linux/WSL、DSH 0.3.0-rc.3、Node.js 24.22.3、Python 3.10 以上**で、インストール、Web コントロール、スキル送達、ネイティブ Solver、読み取り専用協力について検証しました。他のホストバージョンでは互換性を確認してください。旧式の Python フルモードは DSH 0.2.x 向けで、同じ id の DSH 0.3.0 profile 行とは併用できません。Windows ネイティブの観察ツールもありますが、完全なホスト統合の検証環境は Linux/WSL です。
 
 - 編成、対象マップ、プロジェクト手法ライブラリは任意の実験機能です。分業の効果は作業の独立性と引き継ぎコストによって変わります。
 - 並列数とコンテキスト容量は設定・モデル・ホストによって決まります。長い資料は全文をページで読めますが、上流で失われた内容は復元できず、固定 1M の容量も保証しません。
@@ -126,7 +136,7 @@ flowchart LR
 
 ```bash
 python3 tests/run.py
-# 任意：DSH を導入した Linux/WSL のネイティブホスト検証
+# 任意：DSH 0.3.0 ネイティブホスト検証（スキル送達、ネイティブ Solver、読み取り専用協力）
 export DSH_NATIVE_PACKAGE_ROOT="$(npm root -g)/@deepseek-ai/dsh"
 python3 tests/run.py --native
 ```

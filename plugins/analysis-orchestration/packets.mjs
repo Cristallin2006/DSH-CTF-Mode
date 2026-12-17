@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {resultPage} from './views.mjs?revision=0.8.0';
+import {resultPage} from './views.mjs?revision=0.9.0';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const bytes=v=>Buffer.byteLength((typeof v==='string'?v:JSON.stringify(v))??'');
 const merge=ranges=>ranges.sort((a,b)=>a[0]-b[0]).reduce((out,r)=>{const last=out.at(-1);if(last&&r[0]<=last[1])last[1]=Math.max(last[1],r[1]);else out.push([...r]);return out;},[]);

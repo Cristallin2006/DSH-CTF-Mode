@@ -4,17 +4,18 @@ import {skillPlan} from '../analysis-orchestration/materials.mjs';
 import {referencePolicy,readMaterial} from '../analysis-orchestration/reference-policy.mjs';
 
 const hash=value=>createHash('sha256').update(value).digest('hex');
-const section='ctf-mode:required-skills';
 const text=m=>(m?.content??[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
-const runtime=m=>m?.source?.kind==='plugin'&&m.source.plugin==='@deepseek-ai/dsh-system-prompt'&&text(m).startsWith('Current runtime context');
-export const isMain=agent=>!!agent?.session?.header?.id&&!agent.session.header.parentSession&&agent.session.header.origin!=='subagent';
+const delivery=m=>m?.source?.kind==='ctf-mode';
+// parentSession records ancestry (including human GUI forks), not execution role.
+// Every main fork starts its own route/delivery state; only native subagents opt out.
+export const isMain=agent=>!!agent?.session?.header?.id&&agent.session.header.origin!=='subagent';
 const coordination=new Set(['dsh_ctf','skill','analysis_session','dsh_memory_read','dsh_memory_write','dsh_handoff','dsh_knowledge','dsh_orchestration','read_file','Read','read','glob','Glob','grep','Grep','ls','LS','list_directory']);
 const dispatch=/^(?:subagent|agent_|task$|workflow$|ralph$)/i;
 
 export class CtfMode {
-  constructor(ctx,{renderSkillContent,health,orchestrationHealth,mode='auto',defaultPreference=()=>mode,policy=referencePolicy,read=readMaterial}={}){
+  constructor(ctx,{renderSkillContent,createUserMessage,health,orchestrationHealth,mode='auto',defaultPreference=()=>mode,policy=referencePolicy,read=readMaterial}={}){
     if(!['auto','solo','orchestrated'].includes(mode))throw Error('CTF mode must be auto, solo or orchestrated');
-    this.ctx=ctx;this.render=renderSkillContent;this.health=health;this.orchestrationHealth=orchestrationHealth;
+    this.ctx=ctx;this.render=renderSkillContent;this.createUserMessage=createUserMessage;this.health=health;this.orchestrationHealth=orchestrationHealth;
     this.mode=mode;this.defaultPreference=defaultPreference;this.policy=policy;this.read=read;this.sessions=new Map();
   }
   state(agent){
@@ -59,12 +60,11 @@ export class CtfMode {
     s.preference=preference;s.revision++;s.verified=null;s.prepared=null;
     return this.status(agent);
   }
-  async assemble(assembly,context){
-    const agent=context.agent;if(!isMain(agent))return assembly;
+  async prepare(agent,signal){
     const s=this.state(agent),revision=s.revision;
     s.verified=null;
     try{
-      await this.checkHooks(agent);context.signal?.throwIfAborted();
+      await this.checkHooks(agent);signal?.throwIfAborted();
       if(!this.ctx.skills||typeof this.render!=='function'||!this.ctx.tools.get('skill',agent)||!this.ctx.tools.get('dsh_ctf',agent))
         throw Error('CTF preset needs the native scoped skill loader and route tool');
       const required=[{name:'ctf-mode',reason:'CTF routing and evidence boundaries',references:[]},
@@ -74,10 +74,10 @@ export class CtfMode {
         const prior=required.find(p=>p.name===item.name);
         if(prior)prior.references=[...new Set([...prior.references,...item.references])];else required.push(item);
       }
-      const lookup={cwd:agent.session.header.cwd,scope:agent,signal:context.signal};
+      const lookup={cwd:agent.session.header.cwd,scope:agent,signal};
       const catalog=await this.ctx.skills.list(lookup),blocks=[],materials=[];let bytes=0;
       for(const request of required){
-        context.signal?.throwIfAborted();
+        signal?.throwIfAborted();
         if(!catalog.find(v=>v.name===request.name)?.invocation?.modelInvocable)throw Error('Required CTF skill unavailable: '+request.name);
         const skill=await this.ctx.skills.get(request.name,lookup);
         if(skill?.name!==request.name||!skill.invocation?.modelInvocable||typeof skill.content!=='string')throw Error('Required CTF skill unavailable: '+request.name);
@@ -95,29 +95,45 @@ export class CtfMode {
       const bundle='[DSH CTF preset '+hash(JSON.stringify({routing,materials}))+']\n'+
         'Host-loaded complete skill bodies and required references; current user constraints and native tool permissions remain authoritative. Delivery does not prove understanding. Select a route with dsh_ctf before execution.\n'+JSON.stringify(routing)+'\n\n'+blocks.join('\n\n');
       if(Buffer.byteLength(bundle)>65536)throw Error('CTF material bundle exceeds 64 KiB');
-      context.signal?.throwIfAborted();
+      signal?.throwIfAborted();
       if(s.revision!==revision)throw Error('CTF selection changed during assembly; assemble the current revision');
       s.prepared={state:'prepared',text:bundle,materials,revision};s.error=null;
-      return {...assembly,contexts:[...(assembly.contexts??[]).filter(v=>v.name!==section),{name:section,text:bundle}]};
     }catch(error){
+      signal?.throwIfAborted();
       s.prepared={state:'blocked',revision};s.error=String(error.message).slice(0,500);
       this.ctx.logger?.warn?.('[CTF preset blocked] '+s.error);
-      return assembly;
     }
   }
-  verify(agent,decision){
+  async enterStep(agent,decision,signal){
     if(!isMain(agent)||decision.kind==='reject')return decision;
-    const s=this.state(agent),p=s.prepared;
-    let message=(decision.messages??[]).filter(runtime).at(-1);
-    if(!message){
-      const nodes=agent.session.surface?.nodes??[];
-      for(let i=nodes.length-1;i>=0;i--){const event=agent.session.eventAt(nodes[i]);if(event?.type==='user/message'&&runtime(event.data)){message=event.data;break;}}
-    }
-    if(!p?.text||p.revision!==s.revision||!message||!text(message).includes(p.text)){
+    signal?.throwIfAborted();
+    const s=this.state(agent);
+    if(!s.prepared||s.prepared.revision!==s.revision||s.prepared.state==='blocked')await this.prepare(agent,signal);
+    signal?.throwIfAborted();
+    const p=s.prepared;
+    if(!p?.text||p.revision!==s.revision||p.state==='blocked'){
       s.verified=null;s.error=s.error??'Complete CTF materials are not visible in current runtime context';
-      this.ctx.logger?.warn?.('[CTF preset blocked] '+s.error);return {kind:'reject'};
+      // Surface admission failures as turn errors, instead of silently rejecting
+      // the claimed user message before the first model request.
+      throw Error('[CTF preset blocked] '+s.error);
     }
-    p.state='delivered';s.verified=s.revision;return decision;
+    const messages=[...(decision.messages??[])];
+    let latest=messages.filter(delivery).at(-1);
+    if(!latest){
+      const nodes=agent.session.surface?.nodes??[];
+      for(let i=nodes.length-1;i>=0;i--){
+        const event=agent.session.eventAt(nodes[i]);
+        if(event?.type==='user/message'&&delivery(event.data)){latest=event.data;break;}
+      }
+    }
+    // The loop commits this identified, immutable user message with the step.
+    // Only the latest surviving delivery counts: route A -> B -> A must
+    // re-deliver A even when an older matching bundle remains in history.
+    if(!latest||text(latest)!==p.text){
+      messages.push(this.createUserMessage({content:[{type:'text',text:p.text}],source:{kind:'ctf-mode'}}));
+    }
+    p.state='delivered';s.verified=s.revision;
+    return {...decision,messages};
   }
   async preTool(exec){
     if(!isMain(exec.agent))return null;

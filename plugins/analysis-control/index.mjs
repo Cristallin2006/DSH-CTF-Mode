@@ -1,14 +1,37 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {ControlStore,readPins} from './store.mjs';
 import {HttpExecutor} from './http.mjs?revision=1.0.1';
 
+async function waitForAnalysisTables(root,tables,timeoutMs=30000){
+  const deadline=Date.now()+timeoutMs;
+  for(;;){
+    const file=path.join(root,'state.sqlite3');
+    if(fs.existsSync(file)){
+      let db;
+      try{
+        const {DatabaseSync}=await import('node:sqlite');
+        db=new DatabaseSync(file,{readOnly:true});
+        const have=new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row=>row.name));
+        if(tables.every(name=>have.has(name)))return true;
+      }catch{}
+      finally{try{db?.close();}catch{}}
+    }
+    if(Date.now()>=deadline)return false;
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
+}
+
 export const name='analysis-control';export const inject=['tools','agents','systemPrompt'];
-export function apply(ctx,config={}){
+export async function apply(ctx,config={}){
   if(config.enabled!==true)return;
-  const root=fs.realpathSync(config.stateRoot??'/root/.dsh/analysis-state'),pinPath=path.join(root,'control-pins.json');
+  const rawRoot=config.stateRoot??path.join(process.env.DSH_HOME||path.join(os.homedir(),'.dsh'),'analysis-state');
+  fs.mkdirSync(rawRoot,{recursive:true,mode:0o700});
+  const root=fs.realpathSync(rawRoot),pinPath=path.join(root,'control-pins.json');
+  await waitForAnalysisTables(root,['tasks','sessions','targets','events']);
   let store,executor,failure;
-  try{store=new ControlStore(root);store.pins();executor=new HttpExecutor(store,{vaultRoot:config.vaultRoot??'/root/.dsh/control-vault'});}catch{failure='control_unavailable';}
+  try{store=new ControlStore(root);store.pins();executor=new HttpExecutor(store,{vaultRoot:config.vaultRoot??path.join(process.env.DSH_HOME||path.join(os.homedir(),'.dsh'),'control-vault')});}catch{failure='control_unavailable';}
   const safe=new Set(['analysis_session','dsh_memory_read','dsh_memory_write','analysis_collaboration','dsh_evidence','dsh_handoff','dsh_control']);
   const pins=()=>store?store.pins():readPins(pinPath);
   function managed(agent){

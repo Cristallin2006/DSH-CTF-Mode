@@ -1,13 +1,13 @@
 import {randomUUID} from 'node:crypto';
-import {live,text} from './store.mjs?revision=0.8.0';
-import {trace,taskContext} from './contract.mjs?revision=0.8.0';
+import {live,text} from './store.mjs?revision=0.9.0';
+import {trace,taskContext} from './contract.mjs?revision=0.9.0';
 
 const short=e=>String(e?.message??e).slice(0,500);
 export class Continuable {
   constructor(engine){this.e=engine;}
   item(r,w,parent){
-    const e=this.e,id=w.child??randomUUID(),item={id:w.id,task:r.task,parent:r.owner,parentAgent:parent,child:id,controller:new AbortController(),run:{id,localAgent:null},completion:null,timer:null,closing:null};
-    item.controller.signal.addEventListener('abort',()=>{item.run.localAgent?.cancel({kind:'parent'});e.guidanceWaiters.get(w.id)?.();},{once:true});
+    const e=this.e,id=w.child??randomUUID(),item={id:w.id,task:r.task,parent:r.owner,parentAgent:parent,child:id,controller:new AbortController(),run:{id,localAgent:null},completion:null,activation:null,timer:null,closing:null};
+    item.controller.signal.addEventListener('abort',()=>{const child=e.ctx.agents.get(id);if(child){try{child.inbox.clear();}catch{}try{child.cancel({kind:'parent'});}catch{}}else try{item.run.localAgent?.cancel?.({kind:'parent'});}catch{}e.guidanceWaiters.get(w.id)?.();},{once:true});
     e.active.set(w.id,item);e.children.set(id,item);return item;
   }
   arm(r,w,item){
@@ -16,17 +16,20 @@ export class Continuable {
   }
   async start(r,w,parent,item){
     const e=this.e;this.arm(r,w,item);
+    let accepted;
     try{
       const prompt={task:r.task,work:w.id,...e.packets.prepare(r,w,e.assignment(r,w)),observed_work:w.role==='observer'?e.detail(r,w.observe_work):null};
       if(w.role==='observer'&&Buffer.byteLength(JSON.stringify(prompt))>65536)throw Error('Zero-tool Observer input exceeds 64 KiB; provide a narrower original-source brief or use a scoped read-only Solver');
-      const accepted=await e.ctx.subagents.startContinuable({provider:'spawn',childId:item.child,label:'dsh-'+w.role+':'+w.key,signal:item.controller.signal,
-        request:{parent,prompt:[{type:'text',text:JSON.stringify(prompt)}],toolFilter:{allow:w.effective_tools},maxDepth:(parent.options.subagentDepth??0)+1,persona:e.persona(w)}});
+      accepted=await e.ctx.subagents.startActivation({provider:'spawn',childId:item.child,label:'dsh-'+w.role+':'+w.key,signal:item.controller.signal,delivery:'caller',
+        parent,prompt:[{type:'text',text:JSON.stringify(prompt)}]});
+      item.activation=accepted;
+      void accepted.result.catch(()=>{});
       if(accepted.childId!==item.child)throw Error('Native continuable identity mismatch');
       item.run.localAgent=e.ctx.agents.get(item.child)??item.run.localAgent;
       const q=e.store.work(r.task,w.id);q.initial_message_id=accepted.messageId;if(q.state==='launching')q.state='running';e.store.saveWork(q);e.store.event(r,w.id,'started',{child:item.child,mode:'continuable'});
     }catch(error){
       clearTimeout(item.timer);let state=item.controller.signal.aborted?'cancelled':'failed';
-      try{await e.ctx.subagents.drainContinuableChildren(parent,[item.child]);}catch{state='cleanup_unknown';}
+      if(accepted){const waiter=e.expectChildEnd(item.child);try{await e.stopChild(item,waiter);}catch{state='cleanup_unknown';}finally{waiter.cancel();}}
       const q=e.store.work(r.task,w.id);q.state=state;q.diagnostic=short(error);q.finished=Date.now();e.store.saveWork(q);e.store.event(r,q.id,'settled',{state});
       if(state!=='cleanup_unknown'){e.materials.forget(item.child);e.children.delete(item.child);e.active.delete(item.id);}e.notify(r,'Solver creation '+state+': '+w.key);
     }
@@ -71,14 +74,16 @@ export class Continuable {
     const e=this.e;let w=e.store.work(r.task,id),item=e.active.get(id);
     if(!item){if(live.has(w.state))throw Error('Cleanup belongs to a previous host; inspect and recover first');const before=w.state;w.state='stopping';e.store.saveWork(w);try{await e.ctx.get?.('reExperiments')?.drain(r.task,null,r.owner,id);}catch(error){w.state='cleanup_unknown';e.store.saveWork(w);throw error;}w.state=preserve?before:before==='pending'?'retired':'cancelled';if(!preserve){w.diagnostic=reason;e.store.event(r,id,'retired',{reason});}e.store.saveWork(w);return;}
     if(item.closing)return item.closing;
-    const previous=w.state,wasLive=live.has(previous);w.state='stopping';e.store.saveWork(w);clearTimeout(item.timer);item.controller.abort(reason);
+    const previous=w.state,wasLive=live.has(previous);w.state='stopping';e.store.saveWork(w);clearTimeout(item.timer);
+    const endWaiter=e.expectChildEnd(item.child);
     item.closing=(async()=>{
       try{
-        await item.completion;await e.ctx.subagents.drainContinuableChildren(item.parentAgent,[item.child]);
+        await item.completion;await e.stopChild(item,endWaiter);
         await e.ctx.get?.('reExperiments')?.drain(r.task,null,r.owner,id);
         w=e.store.work(r.task,id);w.state=preserve&&!wasLive?previous:'cancelled';w.diagnostic=preserve&&!wasLive?w.diagnostic:reason;w.guidance_waiting_until=null;w.finished??=Date.now();e.store.saveWork(w);e.store.event(r,id,'child_released',{state:w.state,reason});e.materials.forget(item.child);e.children.delete(item.child);e.active.delete(id);
-      }catch(error){w=e.store.work(r.task,id);w.state='cleanup_unknown';w.diagnostic=short(error);e.store.saveWork(w);throw error;}
+      }catch(error){w=e.store.work(r.task,id);w.state='cleanup_unknown';w.diagnostic=short(error);e.store.saveWork(w);throw error;}finally{endWaiter.cancel();}
     })();
+    item.controller.abort(reason);
     let timer;try{await Promise.race([item.closing,new Promise((_r,reject)=>{timer=setTimeout(()=>reject(Error('Native child cleanup unconfirmed')),e.drainMs);})]);}
     catch(error){w=e.store.work(r.task,id);w.state='cleanup_unknown';w.diagnostic=short(error);e.store.saveWork(w);throw error;}finally{clearTimeout(timer);}
   }

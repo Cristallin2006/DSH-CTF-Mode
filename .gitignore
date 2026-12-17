@@ -6,3 +6,5 @@ __pycache__/
 analysis-state/
 control-vault/
 *.sqlite3*
+
+node_modules/

@@ -50,15 +50,15 @@ export class NativeJobs {
   }
   save(id,data){this.db.prepare('UPDATE analysis_native_jobs SET data=? WHERE id=?').run(JSON.stringify(data),id);}
   adopt(agent){
-    const owner=agent?.session?.header?.id,pending=this.pending.get(owner);if(!pending||!this.jobs)return;
-    for(const job of this.jobs.list(agent)){
-      if(job.ownerSession!==owner||job.kind!=='bash'||pending.before.has(job.id)||this.active.has(job.id))continue;
+    const owner=typeof agent==='string'?agent:agent?.session?.header?.id,pending=this.pending.get(owner);if(!pending||!this.jobs)return;
+    for(const job of this.jobs.list(owner)){
+      if(job.owner!==owner||job.kind!=='bash'||pending.before.has(job.id)||this.active.has(job.id))continue;
       const id=this.host+':'+owner+':'+job.id,data={host:this.host,job_id:job.id,status:job.status,...pending.scope,expires_at:job.startedAt+pending.scope.ttl_seconds*1000};
-      const item={id,data,agent,jobId:job.id};this.active.set(job.id,item);
+      const item={id,data,owner,jobId:job.id};this.active.set(job.id,item);
       try{this.db.prepare('INSERT INTO analysis_native_jobs VALUES(?,?,?,?)').run(id,pending.scope.task,owner,JSON.stringify(data));}
       catch(error){
         item.fault=error;item.reservation=pending.reservation;
-        try{this.jobs.kill(job.id,agent,'Lifecycle registration failed');}catch{}
+        try{this.jobs.kill(job.id,owner,'Lifecycle registration failed');}catch{}
         try{this.save(item.reservation,{...data,status:'cleanup_unknown',registration_failed:true});}catch{}
         throw error;
       }
@@ -69,24 +69,24 @@ export class NativeJobs {
     const owner=exec.agent?.session?.header?.id;if(!owner)return next();const s=this.scope(owner);if(!s)return next();
     this.assertScope(owner,s);if(this.pending.has(owner))throw Error('Concurrent background launch for same owner is not supported');
     const reservation=this.host+':launch:'+randomUUID();
-    const pending={scope:s,reservation,before:new Set(this.jobs.list(exec.agent).map(j=>j.id))};this.pending.set(owner,pending);
+    const pending={scope:s,reservation,before:new Set(this.jobs.list(owner).map(j=>j.id))};this.pending.set(owner,pending);
     try{this.db.exec('BEGIN IMMEDIATE');this.assertScope(owner,s);this.db.prepare('INSERT INTO analysis_native_jobs VALUES(?,?,?,?)').run(reservation,s.task,owner,JSON.stringify({...s,host:this.host,status:'launching'}));this.db.exec('COMMIT');}
     catch(error){try{this.db.exec('ROLLBACK');}catch{}this.pending.delete(owner);throw error;}
     try{
       const result=await next();this.adopt(exec.agent);
-      const fault=[...this.active.values()].find(x=>x.agent===exec.agent&&x.fault);if(fault)throw Error('Native lifecycle registration failed; cancellation requested');
+      const fault=[...this.active.values()].find(x=>x.owner===owner&&x.fault);if(fault)throw Error('Native lifecycle registration failed; cancellation requested');
       return result;
     }finally{this.pending.delete(owner);if(![...this.active.values()].some(i=>i.reservation===reservation))this.db.prepare('DELETE FROM analysis_native_jobs WHERE id=?').run(reservation);}
   }
   async tick(){
     for(const [key,item] of this.active){
       try{
-        const j=this.jobs.get(item.jobId,item.agent);
+        const j=this.jobs.get(item.jobId,item.owner);
         if(!['running','stopping'].includes(j.status)){item.data.status=j.status;this.save(item.id,item.data);if(item.reservation)this.db.prepare('DELETE FROM analysis_native_jobs WHERE id=?').run(item.reservation);this.active.delete(key);continue;}
         let reason;
-        try{this.assertScope(item.agent.session.header.id,item.data,false);}catch{reason='task or target scope no longer valid';}
+        try{this.assertScope(item.owner,item.data,false);}catch{reason='task or target scope no longer valid';}
         if(Date.now()>=item.data.expires_at)reason='native job TTL expired';
-        if(reason&&j.status==='running'){this.jobs.kill(item.jobId,item.agent,reason);item.data.status='stopping';item.data.stop_reason=reason;this.save(item.id,item.data);}
+        if(reason&&j.status==='running'){this.jobs.kill(item.jobId,item.owner,reason);item.data.status='stopping';item.data.stop_reason=reason;this.save(item.id,item.data);}
       }catch(error){item.data.status='cleanup_unknown';item.data.error='Native job cancellation or lookup failed';try{this.save(item.id,item.data);}catch{};}
     }
   }
@@ -98,12 +98,12 @@ export class NativeJobs {
     for(const r of rows){
       const item=[...this.active.values()].find(i=>i.id===r.id);
       if(!item)throw Error('Cleanup unconfirmed: job belongs to another or previous host; inspect its original job registry before releasing target');
-      try{this.jobs.kill(item.jobId,item.agent,'task/target lifecycle change');}
+      try{this.jobs.kill(item.jobId,item.owner,'task/target lifecycle change');}
       catch{item.data.status='cleanup_unknown';this.save(item.id,item.data);throw Error('Native cancellation failed; lifecycle change refused');}
     }
     await Promise.all(rows.map(async r=>{
       const item=[...this.active.values()].find(i=>i.id===r.id);
-      const settled=await this.jobs.wait(item.jobId,this.drainMs,item.agent);
+      const settled=await this.jobs.wait(item.jobId,this.drainMs,item.owner);
       if(['running','stopping'].includes(settled.status)){item.data.status='cleanup_unknown';this.save(item.id,item.data);throw Error('Cleanup not confirmed before deadline; lifecycle change refused');}
       item.data.status=settled.status;this.save(item.id,item.data);this.active.delete(item.jobId);
     }));
@@ -119,8 +119,8 @@ export class NativeJobs {
   async close(){
     if(this.closed)return;this.closed=true;
     // Reload cancels only jobs this adapter actually owns, never global daemons.
-    for(const item of this.active.values())try{this.jobs.kill(item.jobId,item.agent,'lifecycle adapter disposing');}catch{}
-    await Promise.allSettled([...this.active.values()].map(async item=>{try{const j=await this.jobs.wait(item.jobId,this.drainMs,item.agent);item.data.status=['running','stopping'].includes(j.status)?'cleanup_unknown':j.status;}catch{item.data.status='cleanup_unknown';}this.save(item.id,item.data);if(item.reservation&&item.data.status!=='cleanup_unknown')this.db.prepare('DELETE FROM analysis_native_jobs WHERE id=?').run(item.reservation);}));
+    for(const item of this.active.values())try{this.jobs.kill(item.jobId,item.owner,'lifecycle adapter disposing');}catch{}
+    await Promise.allSettled([...this.active.values()].map(async item=>{try{const j=await this.jobs.wait(item.jobId,this.drainMs,item.owner);item.data.status=['running','stopping'].includes(j.status)?'cleanup_unknown':j.status;}catch{item.data.status='cleanup_unknown';}this.save(item.id,item.data);if(item.reservation&&item.data.status!=='cleanup_unknown')this.db.prepare('DELETE FROM analysis_native_jobs WHERE id=?').run(item.reservation);}));
     this.db.close();
   }
 }

@@ -1,0 +1,89 @@
+{
+  "name": "@cristallin2006/dsh-ctf-mode",
+  "version": "0.8.0",
+  "description": "CTF mode for DeepSeek Harness: a CTF preset, host-loaded specialist skills, route controls, analysis memory and supervised native solvers.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "dsh": "^0.3.0-rc.3",
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "exports": {
+    ".": "./ctf-ui.mjs",
+    "./client": "./ctf-ui-client.js",
+    "./ctf-mode": "./plugins/ctf-mode/index.mjs",
+    "./analysis-hooks-sandbox": "./plugins/analysis-hooks-sandbox/index.mjs",
+    "./analysis-memory": "./plugins/analysis-memory/index.mjs",
+    "./analysis-control": "./plugins/analysis-control/index.mjs",
+    "./analysis-orchestration": "./plugins/analysis-orchestration/index.mjs",
+    "./package-skills": "./package-skills.mjs",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "ctf-ui.mjs",
+    "ctf-ui-client.js",
+    "package-skills.mjs",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "plugins",
+    "dsh-hooks",
+    "runtime",
+    "skills",
+    "tools",
+    "assets",
+    "docs",
+    "README.md",
+    "README.en.md",
+    "README.ja.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.md",
+    "TOOLSET.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": false,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ],
+      "external": []
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-hook-protocol": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-hooks-claude-code": "0.3.0-rc.3"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "^0.3.0-rc.3",
+    "@deepseek-ai/dsh-skill": "^0.3.0-rc.3",
+    "@deepseek-ai/dsh-skill-filesystem": "^0.3.0-rc.3",
+    "@deepseek-ai/dsh-typert-protocol": "^0.3.0-rc.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Cristallin2006/DSH-CTF-Mode.git"
+  },
+  "homepage": "https://github.com/Cristallin2006/DSH-CTF-Mode#readme",
+  "bugs": {
+    "url": "https://github.com/Cristallin2006/DSH-CTF-Mode/issues"
+  },
+  "author": "Cristallin2006",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "ctf",
+    "security",
+    "skills"
+  ]
+}

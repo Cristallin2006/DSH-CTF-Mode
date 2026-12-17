@@ -13,10 +13,11 @@ function agent(id,preset='ctf'){
   const a={id,preset,status:'idle',session:{header:{id,cwd:'/fixture'}},async runMaintenance(fn){assert.equal(maintenance,0);maintenance++;try{return await fn(new AbortController().signal);}finally{maintenance--;}}};
   agents.set(id,a);return a;
 }
-const a=agent('a'),b=agent('b'),ordinary=agent('ordinary','standard'),child=agent('child');child.session.header.parentSession='a';
+const a=agent('a'),b=agent('b'),ordinary=agent('ordinary','standard'),child=agent('child'),fork=agent('fork');child.session.header.origin='subagent';fork.session.header.parentSession='a';
 assert.deepEqual(await ui.status({session_id:'cold'}),{live:false,mode:'not_live',verified:false});
 await assert.rejects(ui.status({session_id:ordinary.id}),/does not run/);
 await assert.rejects(ui.status({session_id:child.id}),/main session/);
+assert.equal((await ui.status({session_id:fork.id})).live,true,'A human fork is a main session and keeps its own CTF controls');
 for(const request of [{session_id:'a',extra:1},{session_id:'../a'},null])await assert.rejects(ui.status(request),/Invalid/);
 let s=await ui.status({session_id:'a'});assert.equal(s.preference,'auto');assert.equal(s.mode,'selection_required');assert(s.hook_ready);assert(!s.verified);
 const change=(action,value,expected_revision=mode.status(a).revision)=>ui.change({session_id:'a',action,value,expected_revision});
@@ -51,8 +52,8 @@ const remote={$mount:async value=>{contribution=value;return async()=>{};}},scop
 await client.apply({remote,effect(){},inject:(keys,fn)=>{assert.deepEqual(Array.from(keys),['remote.ctfUi']);fn(scope);}});
 assert.equal(slots.length,2);
 for(const descriptor of contribution.descriptors){assert.equal(descriptor.parameters[0].codec.mode,'strict');assert.equal(descriptor.result.mode,'strict');}
-const statusCodec=contribution.descriptors.find(v=>v.method==='status').parameters[0].codec.schema;
+const statusCodec=contribution.descriptors.find(v=>v.method==='status').parameters[0].codec.create();
 assert.equal(statusCodec.parse({session_id:'fixture'}).session_id,'fixture');assert.throws(()=>statusCodec.parse({session_id:'fixture',extra:true}));
-const routeCodec=contribution.descriptors.find(v=>v.method==='change').parameters[0].codec.schema;
+const routeCodec=contribution.descriptors.find(v=>v.method==='change').parameters[0].codec.create();
 assert.throws(()=>routeCodec.parse({session_id:'fixture',action:'route',value:'auto',expected_revision:0}));
 console.log(JSON.stringify({ok:true,checks:['per-session preference and actual route separation','read without activation','main/preset scoping','strict requests','native maintenance busy guard','revision conflict and concurrent selection','preserved specialist plan','hook and drain guards','default applies to new state only','pin respected','compact receipts'],externalModelCalls:0}));

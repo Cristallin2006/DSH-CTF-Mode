@@ -1,0 +1,64 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: false
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      '@deepseek-ai/dsh-hook-protocol':
+        specifier: 0.3.0-rc.3
+        version: 0.3.0-rc.3
+      '@deepseek-ai/dsh-hooks-claude-code':
+        specifier: 0.3.0-rc.3
+        version: 0.3.0-rc.3(@deepseek-ai/dsh-hook-protocol@0.3.0-rc.3)
+
+packages:
+
+  '@deepseek-ai/cosmokit@1.10.1':
+    resolution: {integrity: sha512-Bt+qKeTm3T+07KAgycJ4CovtSOBeb3XVxqDGa6tKj/UR7qaw2qFeXvGEzdfziQ2pBNSEO21myoREMI6Yy4XyxA==}
+
+  '@deepseek-ai/dsh-hook-protocol@0.3.0-rc.3':
+    resolution: {integrity: sha512-L5rgef2o57oea3X9cHnI1CfYLsevK9rjy20aM3kJ8s3jvIWS3Awyke/dY+LWyJQJ0csGEg8PCfOfK51YadYhXQ==}
+    peerDependencies:
+      '@deepseek-ai/cordis': ~4.2.1
+      '@deepseek-ai/dsh-session': 0.3.0-rc.3
+      '@deepseek-ai/dsh-shell': 0.3.0-rc.3
+
+  '@deepseek-ai/dsh-hooks-claude-code@0.3.0-rc.3':
+    resolution: {integrity: sha512-6Gy4A24vhdMKhtMDkPeNsv5uHXhW67bBThGbfMXczBtXq5qCCTvDgTbzAD/dSSvqvrCdmXXtEQm2dXbLJQSwsg==}
+    peerDependencies:
+      '@deepseek-ai/cordis': ~4.2.1
+      '@deepseek-ai/dsh-agent': 0.3.0-rc.3
+      '@deepseek-ai/dsh-hook-protocol': 0.3.0-rc.3
+      '@deepseek-ai/dsh-llm': 0.3.0-rc.3
+      '@deepseek-ai/dsh-session': 0.3.0-rc.3
+      '@deepseek-ai/dsh-subagent': 0.3.0-rc.3
+      '@deepseek-ai/dsh-tools': 0.3.0-rc.3
+      '@deepseek-ai/dsh-working-directory': 0.3.0-rc.3
+
+  '@deepseek-ai/schemastery@3.20.1':
+    resolution: {integrity: sha512-VO/7ZNkNYFUgyZu/ncJBvBmSI6K9WIdUbPByaFxHHANPS+89XTOYBNffU3MWJv6V9ZT0LfmaQDHzW8G8zrxZOQ==}
+
+  '@standard-schema/spec@1.1.0':
+    resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+snapshots:
+
+  '@deepseek-ai/cosmokit@1.10.1': {}
+
+  '@deepseek-ai/dsh-hook-protocol@0.3.0-rc.3': {}
+
+  '@deepseek-ai/dsh-hooks-claude-code@0.3.0-rc.3(@deepseek-ai/dsh-hook-protocol@0.3.0-rc.3)':
+    dependencies:
+      '@deepseek-ai/dsh-hook-protocol': 0.3.0-rc.3
+      '@deepseek-ai/schemastery': 3.20.1
+
+  '@deepseek-ai/schemastery@3.20.1':
+    dependencies:
+      '@deepseek-ai/cosmokit': 1.10.1
+      '@standard-schema/spec': 1.1.0
+
+  '@standard-schema/spec@1.1.0': {}

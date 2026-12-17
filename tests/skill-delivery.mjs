@@ -24,14 +24,14 @@ const {boot,loadOverlayPatches}=await import(pathToFileURL(req.resolve('@deepsee
 const calls=new Map(),phases=new Map(),repaired=new Set();let compactions=0,ctx,handle,db,result;
 function* emit(block,kind){yield {type:'block-start',index:0,blockType:block.type};if(block.type==='text')yield {type:'text-delta',index:0,text:block.text};else yield {type:'tool-call-delta',index:0,id:block.id,name:block.name,argumentsDelta:block.arguments};yield {type:'block-end',index:0,block};yield {type:'finish',reason:{kind}};}
 class Local extends LlmAdapter{
-  async *stream(o){
+  async *stream(o){ try {
     const blocks=o.messages.flatMap(m=>m.content),assignment=blocks.find(b=>b.type==='text'&&b.text.startsWith('{"task"'));
     if(!assignment){yield* emit({type:'text',text:'Local coordinator notification'},'stop');return;}
     const d=JSON.parse(assignment.text),question=d.question;calls.set(question,(calls.get(question)??0)+1);
     if(['HIDDEN','MISSING','HUGE','ESCAPE','SUPPRESS'].includes(question)){
       assert(repaired.has(question),'A material failure must prevent even a text-only model call');yield* emit({type:'text',text:'Returned after an explicit material-plan repair'},'stop');return;
     }
-    const texts=blocks.filter(b=>b.type==='text').map(b=>b.text),current=texts.filter(t=>t.startsWith('Current runtime context')).at(-1)??'';
+    const texts=blocks.filter(b=>b.type==='text').map(b=>b.text),currentMessages=o.messages.filter(m=>m.role==='user'&&m.source?.kind==='runtime-context'),current=(currentMessages.at(-1)?.content??[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
     if(d.observed_work){assert.deepEqual((o.tools??[]).map(t=>t.name),[]);assert(!texts.join('\n').includes('BODY_ALPHA_'));yield* emit({type:'text',text:'Observer reviewed metadata without loading skill bodies'},'stop');return;}
     const catalog=texts.filter(t=>t.includes('<available_skills>')).join('\n');assert(catalog.includes('alpha-fixture')&&catalog.includes('beta-fixture'));assert(!catalog.includes('hidden-fixture'));
     if(question==='NONE'){assert(!current.includes('BODY_ALPHA_'));yield* emit({type:'text',text:'Simple synthetic answer needs no specialist method'},'stop');return;}
@@ -41,12 +41,13 @@ class Local extends LlmAdapter{
     const phase=phases.get(d.work)??0,tool=(name,args)=>emit({type:'tool-call',id:randomUUID(),name,arguments:JSON.stringify(args)},'tool-calls');phases.set(d.work,phase+1);
     if(question==='CATALOG'){
       if(phase===0){yield* tool('skill',{name:'beta-fixture'});return;}
-      const results=blocks.filter(b=>b.type==='tool-result');
+      const results=o.messages.filter(m=>m.role==='tool');
       if(phase===1){assert(JSON.stringify(results.at(-1)).includes('BODY_BETA_8502'));yield* tool('bash',{command:'touch not-authorized-by-knowledge',description:'Synthetic permission test'});return;}
-      assert(results.at(-1).isError);yield* emit({type:'text',text:'Other skills remain callable; shell permission was not granted'},'stop');return;
+      assert.equal(results.at(-1).isError,true);yield* emit({type:'text',text:'Other skills remain callable; shell permission was not granted'},'stop');return;
     }
     if(question==='COMPACT'&&phase===0){yield* tool('fixture_compact',{});return;}
     yield* emit({type:'text',text:'Required method delivered before this text-only answer; application remains unverified'},'stop');
+    } catch (error) { console.error('LOCAL_STREAM_ERROR', error); throw error; }
   }
 }
 const required={required:[{name:'alpha-fixture',reason:'Synthetic specialist method for this assignment',references:['references/local.md']}]},none={required:[],none_reason:'Simple synthetic fixture with no specialist method'};
@@ -59,14 +60,14 @@ try{
     {id:'analysis-memory',name:pathToFileURL(source+'/plugins/analysis-memory/index.mjs').href,config:{enabled:true,stateRoot:state}},
     {id:'analysis-orchestration',name:pathToFileURL(source+'/plugins/analysis-orchestration/index.mjs').href,config:{enabled:true,stateRoot:state,tickMs:50}}
   ]}];
-  ctx=await boot('skill-delivery',fixture+'/cordis.yml',patches,undefined,pathToFileURL(native+'/').href);ctx.llm.registerAdapter(['skill-delivery-local'],new Local());db=new DatabaseSync(state+'/state.sqlite3');
+  ctx=await boot('skill-delivery',fixture+'/cordis.yml',patches,undefined,pathToFileURL(native+'/').href);ctx.on('agent/error',({agent,turn,step,error})=>console.error('AGENT_ERROR',agent.session.header.id,turn,step,error?.stack??error));ctx.llm.registerAdapter(['skill-delivery-local'],new Local());db=new DatabaseSync(state+'/state.sqlite3');
   ctx.on('agent/created',({agent})=>{const row=db.prepare("SELECT data FROM orch_work WHERE json_extract(data,'$.child')=?").get(agent.session.header.id);if(row&&JSON.parse(row.data).question==='SUPPRESS')agent.ctx.systemPrompt.suppressRuntimeContext();});
   ctx.tools.register({name:'fixture_compact',description:'Replace only this synthetic child runtime-context node to model compaction',parameters:{type:'object',properties:{},additionalProperties:false},output:{schema:{type:'string'},render(_a,v){return [{type:'text',text:v}];}},async execute(_a,exec){
-    const session=exec.agent.session,node=[...session.surface.nodes].reverse().find(seq=>{const event=session.eventAt(seq);return event.type==='user/message'&&event.data.content.some(b=>b.type==='text'&&b.text.startsWith('Current runtime context')&&b.text.includes('[DSH required skill material '));});assert(node!==undefined);
-    session.append('user/message',createUserMessage({content:[{type:'text',text:'Synthetic compressed summary without specialist instructions'}],source:{kind:'plugin',plugin:'synthetic-compaction'}}),{surfaceOp:{op:'replace',startSeq:node,endSeq:node},sourceEventSeqs:[node]});compactions++;return 'Synthetic context replacement committed';
+    const session=exec.agent.session,node=[...session.surface.nodes].reverse().find(seq=>{const event=session.eventAt(seq);return event?.type==='user/message'&&event.data?.source?.kind==='runtime-context'&&(event.data.content??[]).some(b=>b.type==='text'&&b.text.includes('[DSH required skill material '));});assert(node!==undefined);
+    session.append('user/message',createUserMessage({content:[{type:'text',text:'Synthetic compressed summary without specialist instructions'}],source:{kind:'user'}}),{surfaceOp:{op:'replace',startSeq:node,endSeq:node},sourceEventSeqs:[node]});compactions++;return 'Synthetic context replacement committed';
   }});
   handle=await ctx.agents.create({sessionId:'skills-main-'+randomUUID(),meta:{cwd:workspace},agentOptions:{provider:'skill-delivery-local',model:'local'}});await handle.agent.whenIdle();
-  const tool=async(name,args,error=false)=>{const v=await ctx.tools.execute({name,callId:randomUUID(),agent:handle.agent,arguments:args,signal:new AbortController().signal});if(error){assert(v.isError,JSON.stringify(v));return;}assert(!v.isError,JSON.stringify(v));return JSON.parse(v.content.filter(b=>b.type==='text').map(b=>b.text).join(''));};
+  const tool=async(name,args,error=false)=>{const batch=await ctx.tools.execute({calls:[{id:randomUUID(),name,arguments:JSON.stringify(args)}],agent:handle.agent,signal:new AbortController().signal});const r=batch.results[0]?.result;if(error){assert(r?.isError,JSON.stringify(r??batch));return;}assert(!r?.isError,JSON.stringify(r??batch));return JSON.parse(r.content.filter(b=>b.type==='text').map(b=>b.text).join(''));};
   const task=(await tool('analysis_session',{action:'init',options:{goal:'Local required-skill material admission tests'}})).result.id;await tool('dsh_memory_write',{action:'open',task});
   const orch=async(action,options={},error=false)=>{const value=await tool('dsh_orchestration',{action,task,options},error);return action==='result'&&options.view==='detail'?expandWork(tool,task,value):value;};await orch('enable');
   const wait=async(id,state='returned',revision=1)=>{for(let i=0;i<200;i++){const w=await orch('result',{work:id,view:'detail'});if(w.state===state&&(w.result_revision??0)>=revision)return w;await new Promise(resolve=>setTimeout(resolve,20));}throw Error('Fixture did not settle: '+JSON.stringify(await orch('result',{work:id,view:'detail'})));};

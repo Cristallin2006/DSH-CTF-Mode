@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="DSH CTF mode">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1b2e"/>
+      <stop offset="1" stop-color="#172b4d"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <path d="M128 28 206 58v60c0 48-31 83-78 108-47-25-78-60-78-108V58Z" fill="#0b1526" stroke="url(#edge)" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M84 100l28 28-28 28" fill="none" stroke="#a5f3fc" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M136 156h40" fill="none" stroke="#fbbf24" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="180" cy="84" r="10" fill="#fbbf24"/>
+</svg>

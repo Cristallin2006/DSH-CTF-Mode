@@ -53,12 +53,22 @@ python3 examples/recovery/run.py
 
 看到 `"ok": true` 即通过示例。这是无需 DSH、模型服务或靶场的合成字节恢复演示；原生子代理与记忆授权演示见[可运行示例](examples/README.md)。
 
-### 2. 选择安装方式
+### 2. 安装 DSH 0.3.0 插件包（推荐）
+
+需要 DSH **0.3.0-rc.3+**、Node.js **24.22.3+**、Linux/WSL 和 Python 3.10+。在 DSH 中打开 **插件 → 添加插件**，粘贴下面的固定 tag 地址，安装后点击 **立即启用**：
+
+```text
+github:Cristallin2006/DSH-CTF-Mode#v0.8.0
+```
+
+命令行等价：`dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.0`。安装会带入 CTF 预设、宿主技能提供者、分析记忆、受监督编排和 Web 控件；新会话在预设菜单选择 **CTF 模式**。已有会话不会自动更改预设。若从旧版手工完整安装迁移，先移除旧 profile 行（`hooks-claude-code`、`analysis-memory`、`analysis-control`、`analysis-orchestration`、`dsh-ctf-ui`、`preset-ctf`），避免旧行覆盖 bundle；详见[插件说明](docs/PLUGIN.md)。
+
+### 3. （可选）仅技能或旧版完整模式
 
 | 方式 | 适合谁 | 下一步 |
 |---|---|---|
 | 仅技能 | 已有 DSH，希望直接补充专业知识 | 运行下方安装命令 |
-| 完整模式（实验性） | 希望使用状态、记忆、持续型 Solver 与 CTF 模式控件 | 按 [CTF 模式说明](docs/CTF-MODE.md)选择原生卡片或独立 profile 入口 |
+| 旧版完整模式（DSH 0.2.x） | 需要旧版手工 profile、hooks 与状态安装流程 | 按 [入门指南](docs/QUICKSTART.md)；DSH 0.3.0+ 请使用上面的插件包 |
 
 仅技能安装：
 
@@ -68,13 +78,13 @@ python3 tools/setup.py --mode skills          # 预览
 python3 tools/setup.py --mode skills --apply  # 应用
 ```
 
-完整模式需要 Linux/WSL、Node.js 24+ 和已安装的 DSH；还需初始化状态、配置自己的模型并注册宿主插件。已有安装升级前先备份、暂停任务并确认收尾，详见[入门指南](docs/QUICKSTART.md)。专业工具按方向准备，见 [TOOLSET](TOOLSET.md)。
+旧版完整模式需要 Linux/WSL、Node.js 24+ 和已安装的 DSH 0.2.x；还需初始化状态、配置自己的模型并注册宿主插件。它与 DSH 0.3.0 的同 id profile 行不能叠加；升级前先备份、暂停任务并确认收尾。详见[入门指南](docs/QUICKSTART.md)。专业工具按方向准备，见 [TOOLSET](TOOLSET.md)。
 
-> 本页介绍当前 **main** 分支。[v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) 是较早的归档，未包含后续新增能力；体验当前功能请使用 main 源码。
+> 本页介绍当前 **main** 分支。[v0.8.0](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.0) 是 DSH 0.3.0 插件包适配版本；[v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) 是更早的 DSH 0.1.5 归档，未包含后续新增能力。
 
 ## 使用方式
 
-安装并启用原生 CTF 预设后，在 **设置 → Agent 预设 → 自定义 → CTF 模式** 选择。可设置“自动判断 / 优先单兵 / 优先编排”，标题旁查看实际模式与就绪状态。设置过程见 [CTF 模式](docs/CTF-MODE.md)。
+安装并启用插件包后，在新会话的预设菜单选择 **CTF 模式**（也可在 **设置 → Agent 预设** 中查看）。可设置“自动判断 / 优先单兵 / 优先编排”，标题旁查看实际模式与就绪状态。设置过程见 [CTF 模式](docs/CTF-MODE.md)。
 
 直接给主 agent 下任务，例如：
 
@@ -116,7 +126,7 @@ flowchart LR
 
 ## 兼容性与验证
 
-插件已在 **Linux/WSL、DSH 0.1.5-rc.3、Node.js 24.21.0、Python 3.10+** 环境验收；其他宿主版本需核对兼容性。Windows 专题包含原生观察工具，完整宿主集成的验收平台仍为 Linux/WSL。
+插件包已在 **Linux/WSL、DSH 0.3.0-rc.3、Node.js 24.22.3、Python 3.10+** 环境完成安装、Web 控件、技能交付、原生 Solver 与只读协作验收；其他宿主版本需核对兼容性。旧版 Python 完整模式面向 DSH 0.2.x，不能与 0.3.0 的同 id profile 行混用。Windows 专题包含原生观察工具，完整宿主集成的验收平台仍为 Linux/WSL。
 
 - 编排、目标地图与项目方法库为可选实验能力；多代理的收益取决于任务独立性和交接成本。
 - 并发与上下文容量取决于当前配置、模型和宿主。长材料支持全文分页，上游已经截断的内容无法补回，也不承诺固定 1M 上下文。
@@ -126,7 +136,7 @@ flowchart LR
 
 ```bash
 python3 tests/run.py
-# 可选：已安装 DSH 的 Linux/WSL 原生宿主验收
+# 可选：DSH 0.3.0 原生宿主验收（技能交付、原生 Solver、只读协作）
 export DSH_NATIVE_PACKAGE_ROOT="$(npm root -g)/@deepseek-ai/dsh"
 python3 tests/run.py --native
 ```

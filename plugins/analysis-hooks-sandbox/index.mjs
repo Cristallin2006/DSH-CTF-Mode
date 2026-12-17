@@ -1,31 +1,34 @@
 /** Dedicated state capability for analysis hooks; ordinary tools keep their policy. */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import {createRequire} from 'node:module';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
+import {dshImport} from '../native-deps.mjs';
 import {actions as ACTIONS,parameters,validate,contract} from './session-contract.mjs?revision=1.1.2';
 import {NativeJobs} from './native-jobs.mjs?revision=1.1.1';
 import {HookReadiness} from './hook-readiness.mjs?revision=1.1.3';
 
-const nativeRoot=process.env.DSH_NATIVE_PACKAGE_ROOT || '/opt/node24/lib/node_modules/@deepseek-ai/dsh';
-const nativeRequire=createRequire(path.join(nativeRoot,'package.json'));
-const bridge=await import(pathToFileURL(nativeRequire.resolve('@deepseek-ai/dsh-hooks-claude-code')).href);
-const {createUserMessage}=await import(pathToFileURL(nativeRequire.resolve('@deepseek-ai/dsh-llm')).href);
+const bridge=await dshImport('@deepseek-ai/dsh-hooks-claude-code');
+const {createUserMessage}=await dshImport('@deepseek-ai/dsh-llm');
+const {runHook}=await dshImport('@deepseek-ai/dsh-hook-protocol');
 export const name='analysis-hooks-sandbox';
-export const inject=['shell','sessionProjections','tools'];
+export const inject=['shell','sessionProjections','tools','agents','workingDirectory'];
 const quote=value=>"'"+String(value).replaceAll("'","'\\''")+"'";
 
 export async function apply(ctx,config){
-  const root=fs.realpathSync(config.dshHome || process.env.DSH_HOME || '/root/.dsh');
+  const packageRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+  const root=fs.realpathSync(config.dshHome || process.env.DSH_HOME || path.join(os.homedir(),'.dsh'));
+  if(!process.env.DSH_HOME){try{process.env.DSH_HOME=root;}catch{}}
   const state=path.join(root,'analysis-state');
   fs.mkdirSync(state,{recursive:true,mode:0o700});
   if(fs.realpathSync(state)!==state)throw new Error('analysis-state must be a real directory inside DSH_HOME');
-  const pluginRoot=fs.realpathSync(config.pluginRoot);
+  const pluginRoot=fs.realpathSync(config.pluginRoot || path.join(packageRoot,'dsh-hooks'));
+  const configPath=config.configPath || path.join(pluginRoot,'hooks.json');
   const python='/usr/bin/python3';
-  const runtime=path.join(root,'runtime/analysis-v1/session.py');
+  const runtime=config.runtimeRoot ? path.join(config.runtimeRoot,'analysis-v1/session.py') : path.join(packageRoot,'runtime/analysis-v1/session.py');
   const lifecycle=new NativeJobs(state,ctx.get('jobs'),{external:()=>ctx.get('reExperiments')});
   ctx.on('tools/execute',(exec,next)=>lifecycle.around(exec,next));
-  if(lifecycle.jobs)ctx.effect(()=>lifecycle.jobs.onJobsChanged(owner=>{if(owner)lifecycle.adopt(owner);}), 'analysis: native job registration');
+  if(lifecycle.jobs)ctx.effect(()=>lifecycle.jobs.events.subscribe({owners:'all'},ev=>{const o=ev?.job?.owner;if(o)lifecycle.adopt(o);}), 'analysis: native job registration');
   const timer=setInterval(()=>void lifecycle.tick().catch(()=>{health.jobLifecycleError=true;}),250);
   ctx.effect(()=>async()=>{clearInterval(timer);await lifecycle.close();},'analysis: drain owned native jobs');
   const expected=`python3 "${pluginRoot}/analysis_hook.py"`;
@@ -42,14 +45,21 @@ export async function apply(ctx,config){
   }
   saveHealth();
   const shell=ctx.shell;
+  const shellRun=async spec=>(await shell.execute(spec)).result();
   function request(command,options={}){
     return shell.resolve({...options,command:prefix+command,
       sandboxPolicy:{mode:'workspace-write',workspaceRoot:state},stdoutMaxBytes:512*1024});
   }
   async function runState(argv,options={}){
     const command=[python,runtime,...argv].map(quote).join(' ');
-    return shell.run(request(command,{timeoutMs:10000,workdir:options.workdir || state,signal:options.signal}));
+    return shellRun(request(command,{timeoutMs:10000,workdir:options.workdir || state,signal:options.signal}));
   }
+  // Create the analysis-v1 schema before the memory/control/orchestration rows
+  // activate. Those rows also wait for the base tables, so concurrent row
+  // activation on a fresh profile cannot leave them permanently degraded.
+  const initialized=await runState(['health'],{workdir:state});
+  if(initialized.exitCode!==0)throw Error('analysis state initialization failed: '+String(initialized.stderr?.text??'').slice(-1200));
+  health.stateInitialized=true;saveHealth();
   const children=new Map();
   function captureAgent(event,first){
     const agent=first?.agent || (event.startsWith('subagent/') ? children.get(first?.runId) || ctx.get('agents')?.get(first?.id) : undefined);
@@ -64,48 +74,21 @@ export async function apply(ctx,config){
           if(req.command!==expected)throw new Error('analysis adapter accepts only its fixed hook entrypoint');
           return request(req.command,req);
         },
-        async run(spec){
-          let payload={},parsed={};
-          try{payload=JSON.parse(spec.stdin || '{}')}catch{}
-          let result;
-          try{result=await shell.run(spec)}catch(error){
-            hookReadiness.record(payload,false,error);
-            const point=String(payload.hook_event_name || 'unknown');
-            health.calls++;health.failures++;health.status='degraded';
-            (health.points[point] ||= {ok:0,failed:0}).failed++;
-            health.lastFailure={at:new Date().toISOString(),event:point,error:String(error)};
-            saveHealth();ctx.logger.warn('analysis shell infrastructure failed: '+String(error));
-            agents.get(payload.session_id)?.inject(createUserMessage({content:[{type:'text',text:'[DSH 分析状态故障] 钩子未能执行，事件未持久化；请调用 analysis_session 的 health 检查。'}],source:{kind:'plugin',plugin:name}}));
-            throw error;
+        async execute(spec){
+          // Preserve the live process handle and its cancellation/read lifecycle.
+          // Only the foreground projection is observed, once per execution.
+          let handle;
+          try{handle=await shell.execute(spec)}catch(error){
+            return observedResult(spec,()=>{throw error});
           }
-          try{parsed=JSON.parse(result.stdout.text)}catch{}
-          const ok=result.exitCode===0 && parsed.analysisHealth?.status==='ok';
-          hookReadiness.record(payload,ok,parsed.analysisHealth?.error || result.stderr.text.slice(-1200));
-          health.calls++;
-          const point=String(payload.hook_event_name || 'unknown');
-          const count=health.points[point] ||= {ok:0,failed:0};
-          if(ok){health.status='ok';health.lastSuccess=new Date().toISOString();count.ok++}
-          else{
-            health.status='degraded';health.failures++;count.failed++;
-            health.lastFailure={at:new Date().toISOString(),event:point,exitCode:result.exitCode,
-                                error:parsed.analysisHealth?.error || result.stderr.text.slice(-1200)};
-            ctx.logger.warn('analysis persistence degraded: '+health.lastFailure.error);
-            // Official CC bridge ignores structured stdout on exit 1. Deliver
-            // the already-produced fallback context directly, preserving rc=1.
-            const agent=agents.get(payload.session_id);
-            const text=parsed.hookSpecificOutput?.additionalContext || '[DSH 分析状态故障] 钩子执行失败，事件未可靠持久化；请调用 analysis_session 的 health。';
-            if(agent){
-              const signature=point+':'+health.lastFailure.error;
-              const last=agentWarnings.get(payload.session_id);
-              if(!last || last.signature!==signature || Date.now()-last.at>=60000){
-                agent.inject(createUserMessage({content:[{type:'text',text}],source:{kind:'plugin',plugin:name}}));
-                agentWarnings.set(payload.session_id,{signature,at:Date.now()});
-              }
+          let resultPromise;
+          return new Proxy(handle,{
+            get(target,key){
+              if(key==='result')return ()=>resultPromise ||= observedResult(spec,()=>target.result());
+              const value=Reflect.get(target,key,target);
+              return typeof value==='function'?value.bind(target):value;
             }
-          }
-          health.lastSandbox=result.sandbox || null;
-          saveHealth();
-          return result;
+          });
         }
       };
       if(key==='on')return (event,handler)=>ctx.on(event,(...args)=>{captureAgent(event,args[0]);return handler(...args)});
@@ -113,10 +96,53 @@ export async function apply(ctx,config){
       return typeof value==='function'?value.bind(target):value;
     }
   });
+  async function observedResult(spec,getResult){
+    let payload={},parsed={};
+    try{payload=JSON.parse(spec.stdin || '{}')}catch{}
+    let result;
+    try{result=await getResult()}catch(error){
+      hookReadiness.record(payload,false,error);
+      const point=String(payload.hook_event_name || 'unknown');
+      health.calls++;health.failures++;health.status='degraded';
+      (health.points[point] ||= {ok:0,failed:0}).failed++;
+      health.lastFailure={at:new Date().toISOString(),event:point,error:String(error)};
+      saveHealth();ctx.logger.warn('analysis shell infrastructure failed: '+String(error));
+      agents.get(payload.session_id)?.inject(createUserMessage({content:[{type:'text',text:'[DSH 分析状态故障] 钩子未能执行，事件未持久化；请调用 analysis_session 的 health 检查。'}],source:{kind:name}}));
+      throw error;
+    }
+    try{parsed=JSON.parse(result.stdout.text)}catch{}
+    const ok=result.exitCode===0 && parsed.analysisHealth?.status==='ok';
+    hookReadiness.record(payload,ok,parsed.analysisHealth?.error || result.stderr.text.slice(-1200));
+    health.calls++;
+    const point=String(payload.hook_event_name || 'unknown');
+    const count=health.points[point] ||= {ok:0,failed:0};
+    if(ok){health.status='ok';health.lastSuccess=new Date().toISOString();count.ok++}
+    else{
+      health.status='degraded';health.failures++;count.failed++;
+      health.lastFailure={at:new Date().toISOString(),event:point,exitCode:result.exitCode,
+                          error:parsed.analysisHealth?.error || result.stderr.text.slice(-1200)};
+      ctx.logger.warn('analysis persistence degraded: '+health.lastFailure.error);
+      // Official CC bridge ignores structured stdout on exit 1. Deliver
+      // the already-produced fallback context directly, preserving rc=1.
+      const agent=agents.get(payload.session_id);
+      const text=parsed.hookSpecificOutput?.additionalContext || '[DSH 分析状态故障] 钩子执行失败，事件未可靠持久化；请调用 analysis_session 的 health。';
+      if(agent){
+        const signature=point+':'+health.lastFailure.error;
+        const last=agentWarnings.get(payload.session_id);
+        if(!last || last.signature!==signature || Date.now()-last.at>=60000){
+          agent.inject(createUserMessage({content:[{type:'text',text}],source:{kind:name}}));
+          agentWarnings.set(payload.session_id,{signature,at:Date.now()});
+        }
+      }
+    }
+    health.lastSandbox=result.sandbox || null;
+    saveHealth();
+    return result;
+  }
   const agentWarnings=new Map();
   ctx.on('agent/disposed',({agent})=>{const id=agent?.session?.header?.id;agents.delete(id);agentWarnings.delete(id);hookReadiness.forget(id)});
   // Reuse the installed bridge, including pairing, lifecycle and cancellation.
-  bridge.apply(proxy,{configPath:config.configPath,pluginRoot});
+  bridge.apply(proxy,{configPath,pluginRoot});
 
   const tool={
     name:'analysis_session',
@@ -173,7 +199,7 @@ export async function apply(ctx,config){
   ctx.effect(()=>ctx.tools.register(tool),'analysis: constrained state tool');
 
   if(config.selfTest){
-    const result=await selfTest({ctx,shell,request,runState,root,state,expected,prefix,python,config});
+    const result=await selfTest({shell,proxy,hookReadiness,request,runState,root,expected,prefix,python});
     health.selfTest=result;
     if(result.ok && health.status==='starting')health.status='ready';
     saveHealth();
@@ -183,26 +209,27 @@ export async function apply(ctx,config){
   // only its own bridge listeners, detached hooks and state tool.
 }
 
-async function selfTest({ctx,shell,request,runState,root,state,expected,prefix,python,config}){
+async function selfTest({shell,proxy,hookReadiness,request,runState,root,expected,prefix,python}){
+  const shellRun=async spec=>(await shell.execute(spec)).result();
   const sid='analysis-selftest-'+process.pid;
-  const payload={hook_event_name:'SessionStart',session_id:sid,cwd:'/root/src',source:'repair-selftest'};
-  const old=await shell.run(shell.resolve({command:prefix+expected,stdin:JSON.stringify(payload),workdir:'/root/src',timeoutMs:10000}));
-  const fixed=await shell.run(request(expected,{stdin:JSON.stringify(payload),workdir:'/root/src',timeoutMs:10000}));
-  let decoded={};try{decoded=JSON.parse(fixed.stdout.text)}catch{}
+  const payload={hook_event_name:'SessionStart',session_id:sid,cwd:root,source:'repair-selftest'};
+  const old=await shellRun(shell.resolve({command:prefix+expected,stdin:JSON.stringify(payload),workdir:root,timeoutMs:10000}));
+  const fixed=await runHook(proxy.shell,{command:expected},{payload,cwd:root,defaultTimeoutMs:10000,trailingNewline:true,expectedEventName:'SessionStart'},()=>performance.now());
+  const startup=hookReadiness.get(sid);
   const db=await runState(['health']);
   let dbDecoded={};try{dbDecoded=JSON.parse(db.stdout.text)}catch{}
-  const broken=await shell.run(request(`DSH_ANALYSIS_STATE='/proc/dsh-analysis-fault-probe' ${expected}`,{stdin:JSON.stringify(payload),workdir:'/root/src',timeoutMs:10000}));
+  const broken=await shellRun(request(`DSH_ANALYSIS_STATE='/proc/dsh-analysis-fault-probe' ${expected}`,{stdin:JSON.stringify(payload),workdir:root,timeoutMs:10000}));
   let brokenDecoded={};try{brokenDecoded=JSON.parse(broken.stdout.text)}catch{}
   const failureVisible=broken.exitCode===1 && brokenDecoded.analysisHealth?.status==='degraded' && brokenDecoded.hookSpecificOutput?.additionalContext?.includes('[DSH 分析会话 v1]') && brokenDecoded.hookSpecificOutput.additionalContext.includes('[DSH 分析状态故障]');
   // An explicit state-only grant must still deny unrelated DSH files.
   const outside=path.join(root,'runtime','.analysis-deny-probe-'+process.pid);
   const probe=`${quote(python)} -c ${quote('from pathlib import Path; Path('+JSON.stringify(outside)+').write_text("unexpected")')}`;
-  const denied=await shell.run(request(probe,{workdir:'/root/src',timeoutMs:10000}));
+  const denied=await shellRun(request(probe,{workdir:root,timeoutMs:10000}));
   const accidentallyWritten=fs.existsSync(outside);
   if(accidentallyWritten)fs.unlinkSync(outside);
-  const report={ok:fixed.exitCode===0 && decoded.analysisHealth?.status==='ok' && dbDecoded.result?.status==='ok' && failureVisible===true && denied.exitCode!==0 && !accidentallyWritten,
-                defaultHookExit:old.exitCode,defaultPersistenceDenied:old.stderr.text.includes('analysis persistence degraded'),scopedHookExit:fixed.exitCode,scope:fixed.sandbox,
-                startupCard:decoded.hookSpecificOutput?.additionalContext?.includes('[DSH 分析会话 v1]')===true,
+  const report={ok:startup.ready===true && startup.startup_seen===true && dbDecoded.result?.status==='ok' && failureVisible===true && denied.exitCode!==0 && !accidentallyWritten,
+                defaultHookExit:old.exitCode,defaultPersistenceDenied:old.stderr.text.includes('analysis persistence degraded'),startup,
+                startupCard:fixed.output.additionalContext?.includes('[DSH 分析会话 v1]')===true,
                 failureVisible,database:dbDecoded.result,unrelatedWriteDenied:denied.exitCode!==0 && !accidentallyWritten};
   if(!report.startupCard)report.ok=false;
   return report;

@@ -22,7 +22,7 @@ export class ReOwner {
   }
   principal(agent){
     const h=agent?.session?.header;if(!h?.id)throw Error('Native session required');
-    if(!h.parentSession&&h.origin!=='subagent'){
+    if(h.origin!=='subagent'){
       const task=this.q('SELECT task FROM sessions WHERE id=?',h.id)?.task;
       return this.parent(h.id,task);
     }

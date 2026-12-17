@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH CTF 模式",
+    "description": "为 DeepSeek Harness 添加 CTF 专用预设、宿主强制加载的解题技能、会话路由控制、分析记忆与受监督的原生 Solver。",
+    "detail": "docs/PLUGIN.md"
+  }
+}
