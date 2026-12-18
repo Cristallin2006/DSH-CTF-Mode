@@ -58,10 +58,10 @@ python3 examples/recovery/run.py
 需要 DSH **0.3.0-rc.3+**、Node.js **24.22.3+**、Linux/WSL 和 Python 3.10+。在 DSH 中打开 **插件 → 添加插件**，粘贴下面的固定 tag 地址，安装后点击 **立即启用**：
 
 ```text
-github:Cristallin2006/DSH-CTF-Mode#v0.8.0
+github:Cristallin2006/DSH-CTF-Mode#v0.8.1
 ```
 
-命令行等价：`dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.0`。安装会带入 CTF 预设、宿主技能提供者、分析记忆、受监督编排和 Web 控件；新会话在预设菜单选择 **CTF 模式**。已有会话不会自动更改预设。若从旧版手工完整安装迁移，先移除旧 profile 行（`hooks-claude-code`、`analysis-memory`、`analysis-control`、`analysis-orchestration`、`dsh-ctf-ui`、`preset-ctf`），避免旧行覆盖 bundle；详见[插件说明](docs/PLUGIN.md)。
+命令行等价：`dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.1`。安装会带入 CTF 预设、宿主技能提供者、分析记忆、受监督编排和 Web 控件；新会话在预设菜单选择 **CTF 模式**。已有会话不会自动更改预设。若从旧版手工完整安装迁移，先移除旧 profile 行（`hooks-claude-code`、`analysis-memory`、`analysis-control`、`analysis-orchestration`、`dsh-ctf-ui`、`preset-ctf`），避免旧行覆盖 bundle；详见[插件说明](docs/PLUGIN.md)。
 
 ### 3. （可选）仅技能或旧版完整模式
 
@@ -80,7 +80,7 @@ python3 tools/setup.py --mode skills --apply  # 应用
 
 旧版完整模式需要 Linux/WSL、Node.js 24+ 和已安装的 DSH 0.2.x；还需初始化状态、配置自己的模型并注册宿主插件。它与 DSH 0.3.0 的同 id profile 行不能叠加；升级前先备份、暂停任务并确认收尾。详见[入门指南](docs/QUICKSTART.md)。专业工具按方向准备，见 [TOOLSET](TOOLSET.md)。
 
-> 本页介绍当前 **main** 分支。[v0.8.0](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.0) 是 DSH 0.3.0 插件包适配版本；[v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) 是更早的 DSH 0.1.5 归档，未包含后续新增能力。
+> 本页介绍当前 **main** 分支。[v0.8.1](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.1) 合入 pwn-exploit 与 reverse 方法卡；[v0.8.0](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.0) 是 DSH 0.3.0 插件包适配版本；[v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) 是更早的 DSH 0.1.5 归档，未包含后续新增能力。
 
 ## 使用方式
 

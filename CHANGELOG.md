@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.1 — Pwn and reverse skill cards, 2026-12-18
+
+- Promote the current pwn-exploit and reverse method-card work to `main` for a stable release. This includes the 17 `pwn-exploit` optional method cards and the four reverse cards: ELF loader/relocation analysis, firmware OTA/key material recovery, SIGTRAP instruction decryption, and verification/decoy boundary triage. The affected skills' indexes and optional cards are installed; no new required-reference manifest entries are added.
+- Generalizes evidence boundaries rather than target-specific recipes: pwn cards keep the method-only `browser-pwn` §7 revision; reverse cards add input-dependent code decryption, TF/syscall/debugger timing, loader-level anti-debug, cross-architecture dynamic extraction, and white-box/VM/record/payload decoy triage.
+- Package version advances to 0.8.1 to mark the stable skill update. Plugin code, tool permissions, profile schema, and orchestration behavior are unchanged from 0.8.0. The `exp/ctf-mod-exp` method-library branch and its non-PWN cards remain experimental and are not part of this release.
+- Tests: the production synthetic suite passes; no external model or target calls are required by this release.
+
 ## 0.8.0 — DSH 0.3.0 plugin bundle, 2026-12-17
 
 - Package the suite as the installable `@cristallin2006/dsh-ctf-mode` DSH bundle: root `package.json`, generated `cordis.patch.yml`, locales, icon, detail documents and a package skill provider. Install from **Plugins → Add plugin** with the pinned Git tag; no manual file copy or `.agent-presets` directory on DSH 0.3.0. A generated CTF preset copies the installed Standard composition and adds only the CTF host plugin.

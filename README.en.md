@@ -58,10 +58,10 @@ Expect `"ok": true`. This synthetic byte-recovery example needs no DSH, model se
 Requires DSH **0.3.0-rc.3+**, Node.js **24.22.3+**, Linux/WSL and Python 3.10+. In DSH, open **Plugins → Add plugin**, paste the tag-pinned Git address below, install, then choose **Enable now**:
 
 ```text
-github:Cristallin2006/DSH-CTF-Mode#v0.8.0
+github:Cristallin2006/DSH-CTF-Mode#v0.8.1
 ```
 
-The command-line equivalent is `dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.0`. The bundle brings the CTF preset, host skill provider, analysis memory, supervised orchestration and Web controls. New sessions select **CTF mode** from the preset menu; existing sessions keep their preset. When migrating from the legacy manual full installation, first remove the old profile rows (`hooks-claude-code`, `analysis-memory`, `analysis-control`, `analysis-orchestration`, `dsh-ctf-ui`, `preset-ctf`) so they cannot override the bundle. See [plugin details](docs/PLUGIN.en.md).
+The command-line equivalent is `dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.1`. The bundle brings the CTF preset, host skill provider, analysis memory, supervised orchestration and Web controls. New sessions select **CTF mode** from the preset menu; existing sessions keep their preset. When migrating from the legacy manual full installation, first remove the old profile rows (`hooks-claude-code`, `analysis-memory`, `analysis-control`, `analysis-orchestration`, `dsh-ctf-ui`, `preset-ctf`) so they cannot override the bundle. See [plugin details](docs/PLUGIN.en.md).
 
 ### 3. Choose an optional skills-only or legacy installation
 
@@ -80,7 +80,7 @@ python3 tools/setup.py --mode skills --apply  # install
 
 The legacy full mode requires Linux/WSL, Node.js 24+ and an installed DSH 0.2.x. It initializes state, requires your own model configuration and registers host plugins using the [quick start](docs/QUICKSTART.md). It must not be layered over DSH 0.3.0 profile rows with the same ids. Back up and pause/drain existing work before upgrading. Specialist tools are listed in [TOOLSET](TOOLSET.md).
 
-> This page describes current **main**. [v0.8.0](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.0) is the DSH 0.3.0 plugin-bundle adaptation; [v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) is an older DSH 0.1.5 archive that lacks later additions.
+> This page describes current **main**. [v0.8.1](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.1) promotes the pwn-exploit and reverse method cards; [v0.8.0](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.0) is the DSH 0.3.0 plugin-bundle adaptation; [v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) is an older DSH 0.1.5 archive that lacks later additions.
 
 ## Usage
 

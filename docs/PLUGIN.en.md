@@ -17,13 +17,13 @@ In DSH, open **Plugins → Add plugin**:
 2. Install, then choose **Enable now**. You can also switch on **DSH CTF mode** under Installed plugins.
 
 ```text
-github:Cristallin2006/DSH-CTF-Mode#v0.8.0
+github:Cristallin2006/DSH-CTF-Mode#v0.8.1
 ```
 
 Command-line equivalent:
 
 ```bash
-dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.0
+dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.1
 ```
 
 If the profile still contains the legacy manual rows `hooks-claude-code`, `analysis-memory`, `analysis-control`, `analysis-orchestration`, `dsh-ctf-ui` or `preset-ctf`, remove them first. The profile layer loads after bundle layers and would keep loading the old code. DSH 0.2.x also read `.agent-presets`; DSH 0.3.0 no longer does.

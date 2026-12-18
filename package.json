@@ -1,6 +1,6 @@
 {
   "name": "@cristallin2006/dsh-ctf-mode",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "CTF mode for DeepSeek Harness: a CTF preset, host-loaded specialist skills, route controls, analysis memory and supervised native solvers.",
   "license": "MIT",
   "type": "module",

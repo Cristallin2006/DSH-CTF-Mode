@@ -2,7 +2,7 @@
 
 [中文首页](../README.md) · [English](../README.en.md) · [日本語](../README.ja.md) · [示例说明 / Examples](../examples/README.md)
 
-> **DSH 0.3.0-rc.3 及以上**：请使用插件包，在 **插件 → 添加插件** 中安装 `github:Cristallin2006/DSH-CTF-Mode#v0.8.0`，安装后点击 **立即启用**。安装、升级和旧 profile 行清理见 [DSH CTF mode 插件说明](PLUGIN.md#安装)。DSH 0.3.0 不再读取旧的 `.agent-presets` 目录，本页后面的 `tools/setup.py` 完整模式只适用于 DSH 0.2.x。
+> **DSH 0.3.0-rc.3 及以上**：请使用插件包，在 **插件 → 添加插件** 中安装 `github:Cristallin2006/DSH-CTF-Mode#v0.8.1`，安装后点击 **立即启用**。安装、升级和旧 profile 行清理见 [DSH CTF mode 插件说明](PLUGIN.md#安装)。DSH 0.3.0 不再读取旧的 `.agent-presets` 目录，本页后面的 `tools/setup.py` 完整模式只适用于 DSH 0.2.x。
 
 以下命令均在仓库根目录执行。旧版安装器仅使用 Python 标准库，不下载 DSH、模型或专业工具。克隆当前仓库源码即可继续下面的离线示例。
 

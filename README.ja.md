@@ -58,10 +58,10 @@ python3 examples/recovery/run.py
 DSH **0.3.0-rc.3 以上**、Node.js **24.22.3 以上**、Linux/WSL、Python 3.10 以上が必要です。DSH で **プラグイン → プラグインを追加** を開き、以下のタグ固定の Git アドレスを貼り付けてインストールし、**今すぐ有効化** を選びます。
 
 ```text
-github:Cristallin2006/DSH-CTF-Mode#v0.8.0
+github:Cristallin2006/DSH-CTF-Mode#v0.8.1
 ```
 
-コマンドラインでは `dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.0` です。このバンドルには CTF プリセット、ホストのスキル提供者、分析メモリ、監督付き編成、Web コントロールが含まれます。新しいセッションのプリセットメニューで **CTF モード** を選びます。既存セッションのプリセットは変わりません。旧式の手動フルインストールから移行する場合は、古い profile 行（`hooks-claude-code`、`analysis-memory`、`analysis-control`、`analysis-orchestration`、`dsh-ctf-ui`、`preset-ctf`）を先に削除し、バンドルを上書きしないようにしてください。詳細は[プラグインの説明](docs/PLUGIN.md)をご覧ください。
+コマンドラインでは `dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.1` です。このバンドルには CTF プリセット、ホストのスキル提供者、分析メモリ、監督付き編成、Web コントロールが含まれます。新しいセッションのプリセットメニューで **CTF モード** を選びます。既存セッションのプリセットは変わりません。旧式の手動フルインストールから移行する場合は、古い profile 行（`hooks-claude-code`、`analysis-memory`、`analysis-control`、`analysis-orchestration`、`dsh-ctf-ui`、`preset-ctf`）を先に削除し、バンドルを上書きしないようにしてください。詳細は[プラグインの説明](docs/PLUGIN.md)をご覧ください。
 
 ### 3. 任意：スキルのみ、または旧式フルモード
 
@@ -80,7 +80,7 @@ python3 tools/setup.py --mode skills --apply  # 適用
 
 旧式フルモードには Linux/WSL、Node.js 24 以上、インストール済みの DSH 0.2.x が必要です。[入門ガイド](docs/QUICKSTART.md)に従い、状態の初期化、独自のモデル設定、ホストプラグインの登録を行ってください。DSH 0.3.0 の同じ id の profile 行とは併用できません。更新前はバックアップし、既存タスクと子プロセスの終了を確認します。専門ツールは [TOOLSET](TOOLSET.md) を参照してください。
 
-> このページは現在の **main** を説明しています。[v0.8.0](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.0) は DSH 0.3.0 プラグインバンドル向けの版です。[v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) は以前の DSH 0.1.5 向けアーカイブで、後から追加した機能を含みません。
+> このページは現在の **main** を説明しています。[v0.8.1](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.1) は pwn-exploit と reverse のメソッドカードを反映した版です。[v0.8.0](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.8.0) は DSH 0.3.0 プラグインバンドル向けの版です。[v0.7.0 Preview](https://github.com/Cristallin2006/DSH-CTF-Mode/releases/tag/v0.7.0) は以前の DSH 0.1.5 向けアーカイブで、後から追加した機能を含みません。
 
 ## 使い方
 

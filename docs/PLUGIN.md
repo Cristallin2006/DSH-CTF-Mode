@@ -17,13 +17,13 @@
 2. 点安装，完成后再点 **立即启用（Enable now）**；也可以在“已安装插件”列表里打开 **DSH CTF 模式** 的开关。
 
 ```text
-github:Cristallin2006/DSH-CTF-Mode#v0.8.0
+github:Cristallin2006/DSH-CTF-Mode#v0.8.1
 ```
 
 命令行等价方式（需要已安装 DSH CLI；它同样会安装依赖并选中 bundle）：
 
 ```bash
-dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.0
+dsh plugin --profile web add github:Cristallin2006/DSH-CTF-Mode#v0.8.1
 ```
 
 如果当前 profile 里还保留旧版手工安装的 `hooks-claude-code`、`analysis-memory`、`analysis-control`、`analysis-orchestration`、`dsh-ctf-ui` 或 `preset-ctf` 行，请先移除它们。profile 层排在 bundle 层之后，旧行会覆盖本包并继续加载旧代码。旧版完整安装的 `.agent-presets` 目录也不再被 DSH 0.3.0 读取。
