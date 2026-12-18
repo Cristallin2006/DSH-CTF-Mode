@@ -51,6 +51,7 @@ GDB 用于断点、内存与控制流；Frida 用于真实进程插桩；Qiling 
 | `references/js-antidebug.md` | CTF web/misc 遇到混淆 JS / 浏览器反调试时（混淆分类、反调试四件套中和模板、Node vm 沙箱脱 eval 链） |
 | `references/js-env-rebuild.md` | JS 肯跑之后的下一步：补环境最小 stub、webpack 抠模块、Node 本地复现并对照浏览器输出 |
 | [异常驱动的自修改代码分析与分层校验建模](references/trap-trace-instruction-decrypt.md) | SIGTRAP 单步、自修改代码、状态相关校验、分层建模与约束恢复 |
+| [假成功、白盒/VM 旁路与验证-载荷边界 triage](references/verification-decoy-triage.md) | 校验成功但无目标输出、多个成功条件/记录、白盒大表或 VM 旁路、强制成功与原程序不一致 |
 
 ## 补充专题入口
 
